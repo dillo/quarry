@@ -16,8 +16,13 @@ use quarry_ui_kit::{
 };
 
 use super::{BRIEF, InspectorView, hints};
-use crate::{model::brief::Brief, views::workspace::Workspace};
+use crate::{
+    model::brief::Brief,
+    views::{segments::segments, workspace::Workspace},
+};
 
+/// The id of the track's segments.
+pub const SEGMENTS: &str = "brief-segments";
 /// The id of the Start over clean button.
 pub const START_OVER: &str = "brief-start-over";
 /// The id of the brief's title.
@@ -94,6 +99,7 @@ fn story(brief: &Brief, colors: &Colors) -> AnyElement {
         .flex_col()
         .gap(px(space::XS))
         .child(caption(brief.place.clone(), colors))
+        .child(segments(SEGMENTS, &brief.standing))
         .child(
             div()
                 .id(TITLE)

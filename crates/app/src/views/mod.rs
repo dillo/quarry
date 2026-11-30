@@ -7,4 +7,5 @@ pub mod poll;
 pub mod query_tab;
 pub mod results;
 pub mod schema;
+mod segments;
 pub mod workspace;

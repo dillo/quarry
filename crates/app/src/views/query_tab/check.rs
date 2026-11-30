@@ -11,6 +11,8 @@ use quarry_challenges::{
     track::Challenge,
 };
 
+use quarry_ui_kit::Pulse;
+
 use super::{QueryTab, QueryTabEvent};
 use crate::{
     model::verdict::{CheckState, Solve},
@@ -69,15 +71,21 @@ impl QueryTab {
     }
 
     /// Tells the feedback card about the challenge the latest check was
-    /// for.
-    pub fn set_solve(&mut self, solve: Solve, cx: &mut Context<Self>) {
+    /// for, and lights its segment while `glow` lasts.
+    pub fn set_solve(&mut self, solve: Solve, glow: Option<Pulse>, cx: &mut Context<Self>) {
         self.solve = solve;
+        self.glow = glow;
         cx.notify();
     }
 
     /// What the feedback card knows of the challenge.
     pub fn solve(&self) -> &Solve {
         &self.solve
+    }
+
+    /// What lights the card's current segment, after a first solve.
+    pub fn glow(&self) -> Option<Pulse> {
+        self.glow
     }
 
     /// Stay here: hides the solved card's buttons until the next check.

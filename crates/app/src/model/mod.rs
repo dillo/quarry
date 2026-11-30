@@ -15,6 +15,7 @@ pub mod plan_tree;
 pub mod progress;
 pub mod save_order;
 pub mod schema_tree;
+pub mod standing;
 pub mod statements;
 pub mod status;
 pub mod streak;

@@ -197,3 +197,16 @@ fn next_does_nothing_in_a_plain_tab(cx: &mut TestAppContext) {
     assert_eq!(active(&workspace, cx), None);
     assert_eq!(tab_count(&workspace, cx), 1);
 }
+
+#[gpui_kit::test]
+fn the_brief_shows_the_tracks_segments(cx: &mut TestAppContext) {
+    let (workspace, cx) = open(cx).expect("the sample database opens");
+    check_first_spin(&workspace, cx, "SELECT title, year FROM albums");
+    let standing = cx
+        .update(|_, cx| workspace.read(cx).active_brief())
+        .expect("a brief")
+        .standing;
+    assert_eq!((standing.current, standing.segments.len()), (0, 5));
+    assert_eq!(standing.segments[0].tooltip, "First spin: solved");
+    assert!(drawn(cx, inspector::SEGMENTS));
+}

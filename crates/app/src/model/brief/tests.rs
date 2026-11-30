@@ -7,6 +7,7 @@ use quarry_challenges::{
 use quarry_store::progress::{Mark, ProgressRow};
 
 use super::{Brief, Expected, Help, brief};
+use crate::model::standing::Standing;
 
 fn track() -> Track {
     Track {
@@ -58,6 +59,7 @@ fn of(expected: &Expected, ordered: bool, checks: u32) -> Brief {
         &Help {
             policy: policies.get("off"),
             row: &row,
+            marks: &[],
         },
     )
 }
@@ -77,6 +79,10 @@ fn the_brief_places_and_tells_the_challenge() {
             ],
             order: "Any order",
             concepts: vec!["SELECT".to_owned(), "columns".to_owned()],
+            standing: Standing {
+                segments: Vec::new(),
+                current: 1,
+            },
             hints: None,
             start_over: false,
             attempts: "Attempts: 2".to_owned(),
@@ -132,6 +138,7 @@ fn a_challenge_solved_with_help_can_start_over_even_with_hints_off() {
         let help = Help {
             policy: policies.get("off"),
             row: &row,
+            marks: &[],
         };
         let position = Position { index: 2, of: 5 };
         brief(

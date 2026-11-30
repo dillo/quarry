@@ -24,6 +24,8 @@ use crate::{
         brief::{self, Brief, Expected, Help},
         hints,
         progress::Progress,
+        standing::{self, Standing},
+        streak,
         tabs::TabId,
         verdict::Solve,
     },
@@ -236,15 +238,16 @@ impl Workspace {
         let Some(id) = self.challenge(tab).cloned() else {
             return;
         };
-        if let Some(change) = self.challenges.progress.record(&id, outcome) {
-            self.keep(change, cx);
-        }
+        let change = self.challenges.progress.record(&id, outcome);
+        let first_solve = change.as_ref().is_some_and(|change| change.first_solve);
+        let today = change.and_then(|change| self.keep(change, cx));
         if outcome.as_ref().is_ok_and(Verdict::is_solved) {
             self.start_pulse(cx);
         }
-        let solve = self.solve(&id);
+        let solve = self.solve(&id, today);
+        let glow = self.pulse.filter(|_| first_solve);
         if let Some(view) = self.views.get(&tab) {
-            view.update(cx, |tab, cx| tab.set_solve(solve, cx));
+            view.update(cx, |tab, cx| tab.set_solve(solve, glow, cx));
         }
         cx.notify();
     }
@@ -261,20 +264,37 @@ impl Workspace {
         self.pulse
     }
 
-    /// What the card needs to know about challenge `id`.
-    fn solve(&self, id: &ChallengeId) -> Solve {
+    /// What the card needs to know about challenge `id`; `today` is a day
+    /// its check was the first to count towards the streak.
+    fn solve(&self, id: &ChallengeId, today: Option<i64>) -> Solve {
         let tracks = &self.challenges.tracks;
+        let progress = &self.challenges.progress;
         let title = |id: &ChallengeId| tracks.challenge(id).map(|(_, c)| c.title.clone());
         Solve {
             title: title(id).unwrap_or_default(),
-            attempt: self.challenges.progress.of(id).checks,
+            attempt: progress.of(id).checks,
             next: tracks
                 .catalog()
                 .neighbours(id)
                 .next
                 .as_ref()
                 .and_then(title),
+            standing: self.standing(id).unwrap_or_default(),
+            streak: today.map(|today| streak::streak(progress.days(), today)),
         }
+    }
+
+    /// How challenge `id`'s track stands.
+    fn standing(&self, id: &ChallengeId) -> Option<Standing> {
+        let tracks = &self.challenges.tracks;
+        let (track, _) = tracks.challenge(id)?;
+        let position = tracks.catalog().position(id)?;
+        let marks = self.challenges.progress.marks(track);
+        Some(standing::standing(
+            track,
+            &marks,
+            position.index.saturating_sub(1),
+        ))
     }
 
     /// The active challenge's brief, if the active tab is a challenge tab.
@@ -288,6 +308,7 @@ impl Workspace {
         let help = Help {
             policy: self.hint_policy(),
             row: &row,
+            marks: &self.challenges.progress.marks(track),
         };
         Some(brief::brief(track, challenge, position, &expected, &help))
     }

@@ -9,7 +9,7 @@ mod empty;
 mod hints;
 
 pub use self::{
-    brief::{NEXT, PREV, START_OVER, TITLE},
+    brief::{NEXT, PREV, SEGMENTS, START_OVER, TITLE},
     hints::{HINTS, REVEAL, SHOW_HINT, SOLUTION},
 };
 

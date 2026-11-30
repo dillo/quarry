@@ -9,12 +9,13 @@ use quarry_challenges::{
     hints::HintPolicy,
     track::{Challenge, Track},
 };
-use quarry_store::progress::ProgressRow;
+use quarry_store::progress::{Mark, ProgressRow};
 
 use super::{
     format,
     hints::{self, Hints},
     progress,
+    standing::{self, Standing},
 };
 
 /// What a right answer looks like, as far as it is known.
@@ -40,6 +41,8 @@ impl From<Result<Expectation, CheckError>> for Expected {
 pub struct Brief {
     /// "Vinyl Vault · Challenge 2 of 5".
     pub place: String,
+    /// How its track stands.
+    pub standing: Standing,
     /// The challenge's title.
     pub title: String,
     /// Its story.
@@ -58,13 +61,15 @@ pub struct Brief {
     pub attempts: String,
 }
 
-/// What decides the help a challenge shows.
+/// What decides the help and the progress a challenge shows.
 #[derive(Clone, Copy)]
 pub struct Help<'a> {
     /// What unlocks hints.
     pub policy: &'a dyn HintPolicy,
     /// The challenge's progress.
     pub row: &'a ProgressRow,
+    /// How each of its track's challenges was solved.
+    pub marks: &'a [Mark],
 }
 
 /// The brief for `challenge`, challenge `position` of `track`.
@@ -75,12 +80,13 @@ pub fn brief(
     expected: &Expected,
     help: &Help<'_>,
 ) -> Brief {
-    let Help { policy, row } = *help;
+    let Help { policy, row, marks } = *help;
     Brief {
         place: format!(
             "{} · Challenge {} of {}",
             track.title, position.index, position.of
         ),
+        standing: standing::standing(track, marks, position.index.saturating_sub(1)),
         title: challenge.title.clone(),
         prompt: challenge.prompt.clone(),
         expected: expected_lines(expected),
