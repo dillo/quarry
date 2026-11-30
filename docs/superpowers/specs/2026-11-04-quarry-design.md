@@ -176,7 +176,7 @@ Reference mockups are in `docs/design/mockups/` (`visual-direction.html`, `light
 - **Right:**
   - An **aurora pulse**: about 600 ms of teal light across the window.
   - The progress segment glows, and the card reads "8 of 12 solved. Next up: …" with Next challenge and Stay here buttons.
-- Phase 2B builds the card, the brief and the pulse with attempts kept for the session only; the progress glow, "N of M solved", Show row diff and Reveal expected result come with 2C's progress and hint policy. The pulse is a teal glow at the window's edges rather than a wash across it, because a wash lowers text contrast below the gate (ADR 0013).
+- Phase 2B builds the card, the brief and the pulse with attempts kept for the session only; the progress glow and "N of M solved" come in 2C, and Show row diff and Reveal expected result in 2C2. The pulse is a teal glow at the window's edges rather than a wash across it, because a wash lowers text contrast below the gate (ADR 0013).
 
 ## 5. Challenges
 
@@ -226,6 +226,7 @@ Each rule returns a structured `CheckFailure` that the UI turns into plain langu
 - **Default policy:** hint 1 unlocks after 2 wrong checks, then one more hint per additional wrong check. **Reveal solution** appears only after all three hints are open, and asks for confirmation.
 - **Settings › Hints:** Progressive (default), Always available or Off.
 - **Progress:** solving with hints still counts as solved and keeps the streak going. Hint use is marked with an amber dot, and a revealed solution with an outlined segment. Track cards offer "Re-solve N assisted challenges clean."
+- Phase 2C builds the hints, the policies, Reveal solution and the marks (ADR 0014). Until there is a Settings screen, commands choose the policy. Start over clean is a button in the brief; the track cards come with Home in 2D.
 
 ### 5.6 MVP content (about 36 challenges)
 

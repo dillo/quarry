@@ -101,7 +101,7 @@ Free of GPUI, 100% line coverage, mutation-tested.
 - **Saving:** each event saves its row on the background executor. Saves run one at a time in the order the events happened, and closing the window or quitting waits for those still pending.
 - **Hints section:** a part of the brief, drawn as plain text elements.
 - **Reveal dialog:** gpui-kit's dialog, as the palette uses.
-- **Segments:** `ui-kit/components/segments`, which takes a list of states, the current index and an optional `Pulse`.
+- **Segments:** `ui-kit/components/segments`, which takes a list of states, the current index and the strength of its glow.
 - **Commands:** rows in the existing command table. The current policy's menu item is checked, which rebuilds the menus when the policy changes. If the menu API has no submenus, the policies sit directly in Query as "Hints: Progressive" and so on; the palette always uses those labels.
 
 ## 4. Behaviour
