@@ -175,3 +175,32 @@ fn wrong_rows_and_wrong_order_are_caught() {
         Ok(Some(CheckFailure::Order { row: 0 }))
     );
 }
+
+/// `sql` without its whitespace, case or closing semicolon.
+fn plain(sql: &str) -> String {
+    let bare: String = sql.chars().filter(|c| !c.is_whitespace()).collect();
+    bare.trim_end_matches(';').to_lowercase()
+}
+
+#[test]
+fn no_hint_is_the_solution() {
+    for track in catalog().tracks() {
+        for challenge in &track.challenges {
+            for hint in &challenge.hints {
+                let name = format!("{}/{}", track.slug, challenge.id);
+                assert_ne!(plain(hint), plain(&challenge.solution), "{name}");
+            }
+        }
+    }
+}
+
+#[test]
+fn the_second_hint_of_unknown_origins_names_no_whole_clause() {
+    let catalog = catalog();
+    let id = ChallengeId::new("vinyl-vault", "unknown-origins");
+    let (_, challenge) = catalog.challenge(&id).expect("the challenge");
+    assert_eq!(
+        challenge.hints[1],
+        "SQL has a special comparison, IS, for values that are missing."
+    );
+}
