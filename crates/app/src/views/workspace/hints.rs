@@ -7,7 +7,7 @@ use quarry_challenges::hints::HintPolicy;
 use super::{Workspace, progress::Save};
 use crate::{
     model::hints::{self, Next},
-    shell::actions::{self, HintsAlways, HintsOff, HintsProgressive, ShowNextHint},
+    shell::actions::{self, FocusEditor, HintsAlways, HintsOff, HintsProgressive, ShowNextHint},
 };
 
 /// What a hint command says in a tab that isn't a challenge tab.
@@ -19,8 +19,8 @@ impl Workspace {
         self.challenges.policies.get(self.challenges.policy)
     }
 
-    /// Opens the active challenge's next hint, or says in the status bar
-    /// why it can't.
+    /// Opens the active challenge's next hint and clears the status bar's
+    /// note, or says there why it can't.
     pub fn open_next_hint(&mut self, cx: &mut Context<Self>) {
         let Some(id) = self.active_challenge().cloned() else {
             self.show_note(HINTS_NEED_A_CHALLENGE.to_owned(), cx);
@@ -33,6 +33,7 @@ impl Workspace {
         }
         if let Some(change) = self.challenges.progress.open_hint(&id) {
             self.keep(change, cx);
+            self.clear_note(cx);
         }
         cx.notify();
     }
@@ -48,9 +49,11 @@ impl Workspace {
         cx.notify();
     }
 
-    /// Opens the next hint, for the brief's button.
-    pub fn click_next_hint(&mut self, _: &ClickEvent, _: &mut Window, cx: &mut Context<Self>) {
+    /// Opens the next hint, for the brief's button. A click takes the focus
+    /// from the editor, so it goes back there.
+    pub fn click_next_hint(&mut self, _: &ClickEvent, window: &mut Window, cx: &mut Context<Self>) {
         self.open_next_hint(cx);
+        self.focus_editor(&FocusEditor, window, cx);
     }
 
     pub(super) fn show_next_hint(

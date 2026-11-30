@@ -131,7 +131,8 @@ fn height(current: bool) -> f32 {
     if current { CURRENT_HEIGHT } else { HEIGHT }
 }
 
-/// A segment's dot over its bar, with its tooltip.
+/// A segment's dot over its bar, with its tooltip. The dot's space is kept
+/// without one, so a row is as tall whatever its marks.
 fn column(index: usize, segment: Segment, height: f32, glow: f32, colors: &Colors) -> AnyElement {
     let style = segment.mark.style();
     let tooltip = SharedString::from(segment.tooltip);
@@ -142,12 +143,12 @@ fn column(index: usize, segment: Segment, height: f32, glow: f32, colors: &Color
         .flex_col()
         .items_center()
         .gap(px(2.))
-        .children(style.dot.map(|role| {
+        .child(
             div()
                 .size(px(DOT))
                 .rounded(px(radius::PILL))
-                .bg(colors.get(role))
-        }))
+                .when_some(style.dot, |dot, role| dot.bg(colors.get(role))),
+        )
         .child(bar(style, height, glow, colors))
         .tooltip(move |window, cx| Tooltip::new(tooltip.clone()).build(window, cx))
         .into_any_element()

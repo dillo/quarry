@@ -48,10 +48,12 @@ impl Save {
 
 /// The saves still to be written, oldest first. Only one thread writes at
 /// a time, and a save that fails stays at the front to be tried again.
+/// `writing` is always taken before the other locks.
 pub struct SaveQueue {
     store: Arc<dyn ProgressStore>,
     pending: Mutex<VecDeque<Save>>,
     writing: Mutex<()>,
+    problem: Mutex<Option<StoreError>>,
 }
 
 impl SaveQueue {
@@ -61,6 +63,7 @@ impl SaveQueue {
             store,
             pending: Mutex::default(),
             writing: Mutex::default(),
+            problem: Mutex::default(),
         }
     }
 
@@ -76,6 +79,19 @@ impl SaveQueue {
     /// stay pending.
     pub fn flush(&self) -> Result<(), StoreError> {
         let _writing = lock(&self.writing);
+        let written = self.write_pending();
+        *lock(&self.problem) = written.as_ref().err().cloned();
+        written
+    }
+
+    /// Why the latest [`flush`](Self::flush) failed, if it did. Flushes can
+    /// report out of order; this doesn't depend on which reports last.
+    pub fn problem(&self) -> Option<StoreError> {
+        lock(&self.problem).clone()
+    }
+
+    /// Writes every pending save, up to the first that fails.
+    fn write_pending(&self) -> Result<(), StoreError> {
         while let Some(save) = self.first() {
             save.write(&*self.store)?;
             lock(&self.pending).pop_front();
@@ -161,10 +177,11 @@ impl Workspace {
         let queue = Arc::clone(&self.challenges.keeper.queue);
         queue.push(save);
         cx.spawn(async move |this, cx| {
-            let saved = cx.background_spawn(async move { queue.flush() }).await;
+            let flushing = Arc::clone(&queue);
+            let _ = cx.background_spawn(async move { flushing.flush() }).await;
             let _ = this.update(cx, |workspace, cx| {
                 workspace.challenges.keeper.save_problem =
-                    saved.err().map(|error| error.to_string());
+                    queue.problem().map(|error| error.to_string());
                 cx.notify();
             });
         })

@@ -3,11 +3,12 @@
 
 use std::sync::{
     Arc, Mutex, PoisonError,
-    atomic::{AtomicBool, Ordering},
+    atomic::{AtomicBool, AtomicUsize, Ordering},
 };
 
-use gpui_kit::{Entity, TestAppContext, VisualTestContext};
+use gpui_kit::{Action, Entity, TestAppContext, VisualTestContext};
 use quarry::{
+    shell::actions::{HintsAlways, ShowNextHint},
     tracks::Tracks,
     views::workspace::{Save, SaveQueue, Saved, SavedProgress, SavedTabs, Workspace},
 };
@@ -54,6 +55,7 @@ fn row(workspace: &Entity<Workspace>, cx: &mut VisualTestContext) -> ProgressRow
 struct Flaky {
     failing_load: bool,
     failing_save: AtomicBool,
+    failures: AtomicUsize,
     saves: Mutex<Vec<(ProgressRow, Option<i64>)>>,
 }
 
@@ -74,6 +76,7 @@ impl ProgressStore for Flaky {
 
     fn save_progress(&self, row: &ProgressRow, day: Option<i64>) -> Result<(), StoreError> {
         if self.failing_save.load(Ordering::SeqCst) {
+            self.failures.fetch_add(1, Ordering::SeqCst);
             return Err(StoreError::Sql("disk full".to_owned()));
         }
         let mut saves = self.saves.lock().unwrap_or_else(PoisonError::into_inner);
@@ -222,24 +225,53 @@ fn a_finished_pulse_is_cleared(cx: &mut TestAppContext) {
     }));
 }
 
+fn act(cx: &mut VisualTestContext, action: impl Action) {
+    cx.update(|window, cx| window.dispatch_action(Box::new(action), cx));
+    cx.run_until_parked();
+}
+
+#[gpui_kit::test]
+fn a_failure_reported_after_a_later_write_leaves_no_warning(cx: &mut TestAppContext) {
+    let store = Arc::new(Flaky::default());
+    let saved = progress_in(store.clone(), TODAY);
+    let (workspace, cx) = with_progress(cx, saved).expect("the sample database opens");
+    open_challenge(&workspace, cx, &first_spin());
+    act(cx, HintsAlways);
+    store.failing_save.store(true, Ordering::SeqCst);
+    cx.update(|window, cx| window.dispatch_action(Box::new(ShowNextHint), cx));
+    while store.failures.load(Ordering::SeqCst) == 0 {
+        assert!(cx.executor().tick(), "the save never ran");
+    }
+    store.failing_save.store(false, Ordering::SeqCst);
+    cx.update(|window, _| window.remove_window());
+    assert_eq!(store.saved().len(), 1);
+    cx.run_until_parked();
+    let problem = workspace.read_with(cx, |it, _| it.progress_problem().map(str::to_owned));
+    assert_eq!(problem, None);
+}
+
+/// The save of a row with `checks` attempts.
+fn attempts(checks: u32) -> Save {
+    let row = ProgressRow {
+        checks,
+        ..ProgressRow::default()
+    };
+    Save::Row(row, None)
+}
+
 #[test]
 fn saves_are_written_in_order_and_a_failed_one_is_kept() {
     let store = Arc::new(Flaky::default());
     store.failing_save.store(true, Ordering::SeqCst);
     let queue = SaveQueue::new(store.clone());
-    let save = |checks| {
-        let row = ProgressRow {
-            checks,
-            ..ProgressRow::default()
-        };
-        queue.push(Save::Row(row, None));
-    };
-    save(1);
-    assert_eq!(queue.flush(), Err(StoreError::Sql("disk full".to_owned())));
-    save(2);
+    queue.push(attempts(1));
+    let full = StoreError::Sql("disk full".to_owned());
+    assert_eq!(queue.flush(), Err(full.clone()));
+    assert_eq!(queue.problem(), Some(full));
+    queue.push(attempts(2));
     queue.push(Save::Policy(1));
     store.failing_save.store(false, Ordering::SeqCst);
-    assert_eq!(queue.flush(), Ok(()));
+    assert_eq!((queue.flush(), queue.problem()), (Ok(()), None));
     let checks: Vec<u32> = store.saved().iter().map(|(row, _)| row.checks).collect();
     assert_eq!(checks, [1, 2]);
     assert_eq!((queue.flush(), store.saved().len()), (Ok(()), 2));

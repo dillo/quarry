@@ -13,7 +13,7 @@ use quarry_challenges::catalog::ChallengeId;
 use super::{HINTS_NEED_A_CHALLENGE, Workspace};
 use crate::{
     model::hints,
-    shell::actions::{RevealSolution, StartOverClean},
+    shell::actions::{FocusEditor, RevealSolution, StartOverClean},
 };
 
 /// What Start Over Clean says when the active challenge has no assisted
@@ -53,12 +53,17 @@ impl Workspace {
         cx.notify();
     }
 
-    /// Starts the active challenge over, or says in the status bar that
-    /// there is nothing to start over.
+    /// Starts the active challenge over and focuses its editor, so ⌘Z
+    /// brings the text back, or says in the status bar that there is
+    /// nothing to start over.
     pub fn start_over(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let id = self.active_challenge().cloned();
-        let change = id.and_then(|id| self.challenges.progress.start_over(&id));
-        let Some((change, (_, challenge))) = change.zip(self.active_challenge_details()) else {
+        let playing = id.zip(self.active_challenge_details());
+        let started = playing.and_then(|(id, (_, challenge))| {
+            let change = self.challenges.progress.start_over(&id)?;
+            Some((change, challenge))
+        });
+        let Some((change, challenge)) = started else {
             self.show_note(NOTHING_TO_START_OVER.to_owned(), cx);
             return;
         };
@@ -67,11 +72,14 @@ impl Workspace {
         tab.update(cx, |tab, cx| {
             tab.start_over(&challenge.skeleton, window, cx);
         });
+        self.focus_editor(&FocusEditor, window, cx);
         cx.notify();
     }
 
-    /// Asks to reveal, for the brief's button.
+    /// Asks to reveal, for the brief's button. A click takes the focus
+    /// from the editor, which gets it back when the dialog closes.
     pub fn click_reveal(&mut self, _: &ClickEvent, window: &mut Window, cx: &mut Context<Self>) {
+        self.focus_editor(&FocusEditor, window, cx);
         self.ask_to_reveal(window, cx);
     }
 

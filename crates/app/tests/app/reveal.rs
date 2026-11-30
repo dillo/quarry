@@ -136,6 +136,18 @@ fn neither_return_escape_nor_cancel_reveals(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn typing_goes_to_the_editor_after_the_dialog_closes(cx: &mut TestAppContext) {
+    for button in [REVEAL_CANCEL, REVEAL_CONFIRM] {
+        let (workspace, cx) = open(cx).expect("the sample database opens");
+        open_dialog(&workspace, cx);
+        cx.update(|window, cx| window.click(button, cx));
+        assert!(closed(cx));
+        cx.simulate_input("x");
+        assert_eq!(text(&workspace, cx), format!("x{SKELETON}"), "{button}");
+    }
+}
+
+#[gpui_kit::test]
 fn the_cancel_button_has_the_focus(cx: &mut TestAppContext) {
     let (workspace, cx) = open(cx).expect("the sample database opens");
     open_dialog(&workspace, cx);
@@ -225,12 +237,9 @@ fn solve_hinted(workspace: &Entity<Workspace>, cx: &mut VisualTestContext) {
 fn undo_brings_back_the_text_start_over_replaced(cx: &mut TestAppContext) {
     let (workspace, cx) = open(cx).expect("the sample database opens");
     solve_hinted(&workspace, cx);
-    act(cx, StartOverClean);
+    assert!(drawn(cx, inspector::START_OVER));
+    cx.update(|window, cx| window.click(inspector::START_OVER, cx));
     assert_eq!(text(&workspace, cx), SKELETON);
-    cx.update(|window, cx| {
-        let editor = workspace.read(cx).editor(cx);
-        editor.update(cx, |state, cx| state.focus(window, cx));
-    });
     cx.simulate_keystrokes("cmd-z");
     assert_eq!(text(&workspace, cx), SOLUTION);
     assert_eq!(row(&workspace, cx).hints, 0);

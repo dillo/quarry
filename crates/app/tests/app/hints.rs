@@ -74,6 +74,36 @@ fn wrong_checks_unlock_hints_but_nothing_opens_unasked(cx: &mut TestAppContext) 
     assert_eq!(hints.open.len(), 1);
 }
 
+fn text(workspace: &Entity<Workspace>, cx: &mut VisualTestContext) -> String {
+    cx.update(|_, cx| workspace.read(cx).editor(cx).read(cx).value().to_string())
+}
+
+#[gpui_kit::test]
+fn typing_goes_to_the_editor_after_show_hint_is_clicked(cx: &mut TestAppContext) {
+    let (workspace, cx) = open(cx).expect("the sample database opens");
+    open_challenge(&workspace, cx, &first_spin());
+    act(cx, HintsAlways);
+    let before = text(&workspace, cx);
+    assert!(drawn(cx, inspector::SHOW_HINT));
+    cx.update(|window, cx| window.click(inspector::SHOW_HINT, cx));
+    assert_eq!(row(&workspace, cx).hints, 1);
+    cx.simulate_input("x");
+    assert_eq!(text(&workspace, cx), format!("x{before}"));
+}
+
+#[gpui_kit::test]
+fn opening_a_hint_clears_the_note_that_said_why_it_couldnt(cx: &mut TestAppContext) {
+    let (workspace, cx) = open(cx).expect("the sample database opens");
+    open_challenge(&workspace, cx, &first_spin());
+    act(cx, ShowNextHint);
+    assert!(note(&workspace, cx).is_some());
+    act(cx, HintsAlways);
+    act(cx, ShowNextHint);
+    assert_eq!(row(&workspace, cx).hints, 1);
+    assert_eq!(note(&workspace, cx), None);
+    assert!(!drawn(cx, "copy-note"));
+}
+
 #[gpui_kit::test]
 fn the_command_opens_hints_in_turn_then_says_all_are_open(cx: &mut TestAppContext) {
     let (workspace, cx) = open(cx).expect("the sample database opens");

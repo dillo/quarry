@@ -10,7 +10,6 @@ use quarry_challenges::{
     sandbox::Template,
     track::Challenge,
 };
-
 use quarry_ui_kit::Pulse;
 
 use super::{QueryTab, QueryTabEvent};
