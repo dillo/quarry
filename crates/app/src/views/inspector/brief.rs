@@ -18,6 +18,8 @@ use quarry_ui_kit::{
 use super::{BRIEF, InspectorView, hints};
 use crate::{model::brief::Brief, views::workspace::Workspace};
 
+/// The id of the Start over clean button.
+pub const START_OVER: &str = "brief-start-over";
 /// The id of the brief's title.
 pub const TITLE: &str = "brief-title";
 /// The id of the brief's Prev button.
@@ -70,6 +72,18 @@ fn body(brief: &Brief, cx: &Context<Workspace>) -> AnyElement {
         .child(expected(brief, &colors))
         .child(concepts(brief))
         .children(brief.hints.as_ref().map(|hints| hints::section(hints, cx)))
+        .children(brief.start_over.then(|| start_over(cx)))
+        .into_any_element()
+}
+
+/// The Start over clean button.
+fn start_over(cx: &Context<Workspace>) -> AnyElement {
+    div()
+        .flex()
+        .child(
+            Button::new(START_OVER, "Start over clean")
+                .on_click(cx.listener(Workspace::click_start_over)),
+        )
         .into_any_element()
 }
 

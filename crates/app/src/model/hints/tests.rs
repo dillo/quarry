@@ -3,9 +3,12 @@ use quarry_challenges::{
     hints::{HintPolicy, HintPolicyRegistry},
     track::Challenge,
 };
-use quarry_store::progress::ProgressRow;
+use quarry_store::progress::{Mark, ProgressRow};
 
-use super::{ALL_OPEN, Hints, Next, OFF, hints, next, policy_id, policy_number};
+use super::{
+    ALL_OPEN, ALREADY_REVEALED, Hints, Next, OFF, OPEN_ALL_FIRST, hints, next, policy_id,
+    policy_number, reveal_blocked, reveal_body,
+};
 
 fn challenge() -> Option<Challenge> {
     let (catalog, _) = Catalog::embedded();
@@ -128,4 +131,55 @@ fn an_unknown_policy_has_no_number_and_an_unknown_number_is_progressive() {
     assert_eq!(policy_number("nope"), None);
     assert_eq!(policy_id(Some(9)), "progressive");
     assert_eq!(policy_id(None), "progressive");
+}
+
+/// Why the solution can't be revealed under policy `id`.
+fn blocked_reveal(id: &str, opened: u8, revealed: bool) -> Option<&'static str> {
+    let policies = HintPolicyRegistry::standard();
+    let row = ProgressRow {
+        revealed,
+        ..row(9, opened)
+    };
+    reveal_blocked(policies.get(id), &row)
+}
+
+#[test]
+fn the_solution_may_be_revealed_once_every_hint_is_open() {
+    assert_eq!(
+        blocked_reveal("progressive", 2, false),
+        Some(OPEN_ALL_FIRST)
+    );
+    assert_eq!(blocked_reveal("progressive", 3, false), None);
+    assert_eq!(blocked_reveal("always", 3, false), None);
+    assert_eq!(blocked_reveal("always", 3, true), Some(ALREADY_REVEALED));
+    assert_eq!(blocked_reveal("off", 3, false), Some(OFF));
+    assert_eq!(blocked_reveal("off", 3, true), Some(OFF));
+}
+
+#[test]
+fn the_section_offers_the_reveal_and_holds_the_solution_only_once_revealed() {
+    let policies = HintPolicyRegistry::standard();
+    let challenge = challenge().expect("the challenge");
+    let of = |opened, revealed| {
+        let row = ProgressRow {
+            revealed,
+            ..row(0, opened)
+        };
+        let hints = hints(policies.get("always"), &challenge, &row).expect("a section");
+        (hints.can_reveal, hints.solution)
+    };
+    assert_eq!(of(2, false), (false, None));
+    assert_eq!(of(3, false), (true, None));
+    assert_eq!(of(3, true), (false, Some(challenge.solution.clone())));
+}
+
+#[test]
+fn the_dialog_says_what_a_reveal_does_to_the_mark() {
+    assert_eq!(
+        reveal_body(Mark::Unsolved),
+        "This solve will be marked as revealed. You can start over clean afterwards."
+    );
+    for mark in [Mark::Revealed, Mark::Hinted, Mark::Clean] {
+        assert_eq!(reveal_body(mark), "Your solved mark won't change.");
+    }
 }

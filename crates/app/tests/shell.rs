@@ -45,12 +45,14 @@ fn every_command_but_the_copy_formats_and_hints_has_a_key_binding() {
         "quarry::CopyCsv",
         "quarry::CopyJson",
         "quarry::ShowNextHint",
+        "quarry::RevealSolution",
+        "quarry::StartOverClean",
         "quarry::HintsProgressive",
         "quarry::HintsAlways",
         "quarry::HintsOff",
     ];
     let commands = actions::commands();
-    assert_eq!(commands.len(), 25);
+    assert_eq!(commands.len(), 27);
     for command in commands {
         let name = (command.action)().name();
         assert!(

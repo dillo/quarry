@@ -2,15 +2,19 @@
 //! open the next one. It never holds a hint that isn't open.
 
 use quarry_challenges::{
-    hints::{HintPolicy, HintState, hint_states},
+    hints::{HintPolicy, HintState, can_reveal, hint_states},
     track::{Challenge, HINT_COUNT},
 };
-use quarry_store::progress::ProgressRow;
+use quarry_store::progress::{Mark, ProgressRow};
 
 /// Why a hint can't open when the policy shows none.
 pub const OFF: &str = "Hints are off";
 /// Why a hint can't open when none is left.
 pub const ALL_OPEN: &str = "All hints are open";
+/// Why the solution can't be revealed while a hint is left.
+pub const OPEN_ALL_FIRST: &str = "Open all three hints first";
+/// Why the solution can't be revealed again.
+pub const ALREADY_REVEALED: &str = "The solution is already revealed";
 
 /// What can be done about the next hint.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -30,6 +34,10 @@ pub struct Hints {
     pub open: Vec<String>,
     /// What can be done about the next hint, while one is left.
     pub next: Option<Next>,
+    /// Whether the solution can be revealed.
+    pub can_reveal: bool,
+    /// The solution, once revealed.
+    pub solution: Option<String>,
 }
 
 /// The hints section for `challenge` with progress `row`, unless `policy`
@@ -40,7 +48,31 @@ pub fn hints(policy: &dyn HintPolicy, challenge: &Challenge, row: &ProgressRow) 
         caption: caption(opened),
         open: challenge.hints.iter().take(opened).cloned().collect(),
         next: (opened < HINT_COUNT).then(|| next(policy, row)),
+        can_reveal: reveal_blocked(policy, row).is_none(),
+        solution: row.revealed.then(|| challenge.solution.clone()),
     })
+}
+
+/// Why the solution can't be revealed, if it can't.
+pub fn reveal_blocked(policy: &dyn HintPolicy, row: &ProgressRow) -> Option<&'static str> {
+    if !policy.shows_hints() {
+        Some(OFF)
+    } else if row.revealed {
+        Some(ALREADY_REVEALED)
+    } else if can_reveal(policy, usize::from(row.hints)) {
+        None
+    } else {
+        Some(OPEN_ALL_FIRST)
+    }
+}
+
+/// What the dialog says a reveal does to a challenge marked `mark`.
+pub fn reveal_body(mark: Mark) -> &'static str {
+    if mark == Mark::Unsolved {
+        "This solve will be marked as revealed. You can start over clean afterwards."
+    } else {
+        "Your solved mark won't change."
+    }
 }
 
 /// What can be done about the next hint after `row`'s open ones.

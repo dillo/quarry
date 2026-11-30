@@ -25,6 +25,10 @@ actions!(
         NextChallenge,
         /// Opens the active challenge's next hint.
         ShowNextHint,
+        /// Asks whether to reveal the active challenge's solution.
+        RevealSolution,
+        /// Starts the active challenge over, to solve it without help.
+        StartOverClean,
         /// Unlocks hints as wrong checks add up.
         HintsProgressive,
         /// Unlocks every hint from the start.
@@ -187,6 +191,8 @@ fn query_commands() -> Vec<Command> {
         query("Previous Challenge", || Box::new(PreviousChallenge)),
         query("Next Challenge", || Box::new(NextChallenge)),
         query("Show Next Hint", || Box::new(ShowNextHint)),
+        query("Reveal Solution…", || Box::new(RevealSolution)),
+        query("Start Over Clean", || Box::new(StartOverClean)),
         hint_policy("Hints: Progressive", "progressive", || {
             Box::new(HintsProgressive)
         }),

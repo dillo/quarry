@@ -177,7 +177,7 @@ impl Workspace {
     }
 
     /// The active challenge's track slug and challenge.
-    fn active_challenge_details(&self) -> Option<(String, Challenge)> {
+    pub(super) fn active_challenge_details(&self) -> Option<(String, Challenge)> {
         self.details(self.active_challenge()?)
     }
 

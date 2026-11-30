@@ -4,7 +4,7 @@ use quarry_challenges::{
     hints::HintPolicyRegistry,
     track::{Challenge, Track},
 };
-use quarry_store::progress::ProgressRow;
+use quarry_store::progress::{Mark, ProgressRow};
 
 use super::{Brief, Expected, Help, brief};
 
@@ -78,6 +78,7 @@ fn the_brief_places_and_tells_the_challenge() {
             order: "Any order",
             concepts: vec!["SELECT".to_owned(), "columns".to_owned()],
             hints: None,
+            start_over: false,
             attempts: "Attempts: 2".to_owned(),
         }
     );
@@ -118,4 +119,30 @@ fn a_result_becomes_ready_or_unavailable() {
         Expected::from(Err(CheckError::TimedOut)),
         Expected::Unavailable
     );
+}
+
+#[test]
+fn a_challenge_solved_with_help_can_start_over_even_with_hints_off() {
+    let policies = HintPolicyRegistry::standard();
+    let start_over = |mark| {
+        let row = ProgressRow {
+            mark,
+            ..ProgressRow::default()
+        };
+        let help = Help {
+            policy: policies.get("off"),
+            row: &row,
+        };
+        let position = Position { index: 2, of: 5 };
+        brief(
+            &track(),
+            &challenge(true),
+            position,
+            &Expected::Pending,
+            &help,
+        )
+        .start_over
+    };
+    let marks = [Mark::Unsolved, Mark::Revealed, Mark::Hinted, Mark::Clean];
+    assert_eq!(marks.map(start_over), [false, true, true, false]);
 }

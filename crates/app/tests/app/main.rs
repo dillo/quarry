@@ -9,6 +9,7 @@ mod copy;
 mod hints;
 mod palette;
 mod progress;
+mod reveal;
 mod runs;
 mod support;
 mod tabs;

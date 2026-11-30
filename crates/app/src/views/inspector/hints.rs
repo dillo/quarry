@@ -23,6 +23,10 @@ use crate::{
 pub const HINTS: &str = "brief-hints";
 /// The id of the Show hint button.
 pub const SHOW_HINT: &str = "brief-show-hint";
+/// The id of the Reveal solution button.
+pub const REVEAL: &str = "brief-reveal";
+/// The id of the revealed solution.
+pub const SOLUTION: &str = "brief-solution";
 
 /// The size of a hint's dot.
 const DOT: f32 = 6.0;
@@ -46,6 +50,8 @@ pub(super) fn section(hints: &Hints, cx: &Context<Workspace>) -> AnyElement {
         .child(dots(hints.open.len(), &colors))
         .children(cards)
         .children(hints.next.as_ref().map(|next| step(next, cx)))
+        .children(hints.can_reveal.then(|| reveal(cx)))
+        .children(hints.solution.as_ref().map(|sql| solution(sql, &colors)))
         .test_support()
         .into_any_element()
 }
@@ -73,7 +79,7 @@ fn dots(open: usize, colors: &Colors) -> AnyElement {
 }
 
 /// `content` on a quiet card, in the code font when it is code.
-pub(super) fn card(content: &str, code: bool, colors: &Colors) -> AnyElement {
+fn card(content: &str, code: bool, colors: &Colors) -> AnyElement {
     let card = div()
         .p(px(space::SM))
         .rounded(px(radius::SM))
@@ -106,4 +112,27 @@ fn step(next: &Next, cx: &Context<Workspace>) -> AnyElement {
             .child(reason.clone())
             .into_any_element(),
     }
+}
+
+/// The Reveal solution button.
+fn reveal(cx: &Context<Workspace>) -> AnyElement {
+    div()
+        .flex()
+        .child(
+            Button::new(REVEAL, "Reveal solution…").on_click(cx.listener(Workspace::click_reveal)),
+        )
+        .into_any_element()
+}
+
+/// The revealed solution.
+fn solution(sql: &str, colors: &Colors) -> AnyElement {
+    div()
+        .id(SOLUTION)
+        .flex()
+        .flex_col()
+        .gap(px(space::SM))
+        .child(caption("Solution".to_owned(), colors))
+        .child(card(sql, true, colors))
+        .test_support()
+        .into_any_element()
 }

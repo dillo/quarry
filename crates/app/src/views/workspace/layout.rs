@@ -93,6 +93,8 @@ impl Workspace {
             .on_action(cx.listener(Self::previous_challenge))
             .on_action(cx.listener(Self::next_challenge))
             .on_action(cx.listener(Self::show_next_hint))
+            .on_action(cx.listener(Self::reveal_solution))
+            .on_action(cx.listener(Self::start_over_clean))
             .on_action(cx.listener(Self::hints_progressive))
             .on_action(cx.listener(Self::hints_always))
             .on_action(cx.listener(Self::hints_off))

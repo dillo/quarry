@@ -14,6 +14,7 @@ use quarry_store::progress::ProgressRow;
 use super::{
     format,
     hints::{self, Hints},
+    progress,
 };
 
 /// What a right answer looks like, as far as it is known.
@@ -51,6 +52,8 @@ pub struct Brief {
     pub concepts: Vec<String>,
     /// The hints section, unless hints are off.
     pub hints: Option<Hints>,
+    /// Whether it can start over clean.
+    pub start_over: bool,
     /// "Attempts: 2".
     pub attempts: String,
 }
@@ -88,6 +91,7 @@ pub fn brief(
         },
         concepts: challenge.concepts.clone(),
         hints: hints::hints(policy, challenge, row),
+        start_over: progress::can_start_over(row.mark),
         attempts: format!("Attempts: {}", row.checks),
     }
 }

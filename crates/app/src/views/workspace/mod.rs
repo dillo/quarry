@@ -13,6 +13,7 @@ mod hints;
 mod layout;
 mod palette;
 mod progress;
+mod reveal;
 mod runs;
 mod tab_strip;
 mod tabs;
@@ -39,6 +40,7 @@ pub use self::{
     drafts::{AUTOSAVE, SavedTabs, save_in_order},
     hints::HINTS_NEED_A_CHALLENGE,
     progress::{Save, SaveQueue, SavedProgress},
+    reveal::{NOTHING_TO_START_OVER, REVEAL_CANCEL, REVEAL_CONFIRM},
     tab_strip::tab_element_id,
 };
 use super::{
