@@ -23,6 +23,14 @@ actions!(
         PreviousChallenge,
         /// Opens the challenge after the active one.
         NextChallenge,
+        /// Opens the active challenge's next hint.
+        ShowNextHint,
+        /// Unlocks hints as wrong checks add up.
+        HintsProgressive,
+        /// Unlocks every hint from the start.
+        HintsAlways,
+        /// Shows no hints.
+        HintsOff,
         /// Opens a new query tab.
         NewTab,
         /// Closes the active query tab.
@@ -109,33 +117,53 @@ pub struct Command {
     pub action: fn() -> Box<dyn Action>,
     /// The menu the command is in.
     pub menu: &'static str,
+    /// The id of the hint policy it chooses, if it chooses one. Those
+    /// commands share a submenu of their menu, with the current one checked.
+    pub hint_policy: Option<&'static str>,
+}
+
+/// The submenu of the hint policies. Their labels start with it, so the
+/// palette's read on their own.
+pub const HINTS_MENU: &str = "Hints";
+
+/// The command that chooses the hint policy with id `id`.
+fn hint_policy(label: &'static str, id: &'static str, action: fn() -> Box<dyn Action>) -> Command {
+    Command {
+        label,
+        action,
+        menu: "Query",
+        hint_policy: Some(id),
+    }
+}
+
+/// A command without a hint policy.
+fn command(label: &'static str, action: fn() -> Box<dyn Action>, menu: &'static str) -> Command {
+    Command {
+        label,
+        action,
+        menu,
+        hint_policy: None,
+    }
 }
 
 /// Every command, menu by menu, in menu order.
 pub fn commands() -> Vec<Command> {
-    let command = |label, action, menu| Command {
-        label,
-        action,
-        menu,
-    };
-    vec![
+    let mut commands = vec![
         command("Quit Quarry", || Box::new(Quit), APP_MENU),
         command("New Tab", || Box::new(NewTab), "File"),
         command("Close Tab", || Box::new(CloseTab), "File"),
         command("Copy as TSV", || Box::new(CopyTsv), "Edit"),
         command("Copy as CSV", || Box::new(CopyCsv), "Edit"),
         command("Copy as JSON", || Box::new(CopyJson), "Edit"),
-        command("Run Statement", || Box::new(RunStatement), "Query"),
-        command("Run All", || Box::new(RunAll), "Query"),
-        command("Check Answer", || Box::new(CheckAnswer), "Query"),
-        command("Explain", || Box::new(Explain), "Query"),
-        command("Cancel", || Box::new(CancelRun), "Query"),
-        command(
-            "Previous Challenge",
-            || Box::new(PreviousChallenge),
-            "Query",
-        ),
-        command("Next Challenge", || Box::new(NextChallenge), "Query"),
+    ];
+    commands.extend(query_commands());
+    commands.extend(view_commands());
+    commands
+}
+
+/// The View menu's commands.
+fn view_commands() -> Vec<Command> {
+    vec![
         command("Open Palette", || Box::new(OpenPalette), "View"),
         command("Next Tab", || Box::new(NextTab), "View"),
         command("Previous Tab", || Box::new(PreviousTab), "View"),
@@ -147,8 +175,31 @@ pub fn commands() -> Vec<Command> {
     ]
 }
 
-/// The macOS menu bar, made from [`commands`].
-pub fn menus() -> Vec<Menu> {
+/// The Query menu's commands: runs, checks, challenges and hints.
+fn query_commands() -> Vec<Command> {
+    let query = |label, action| command(label, action, "Query");
+    vec![
+        query("Run Statement", || Box::new(RunStatement)),
+        query("Run All", || Box::new(RunAll)),
+        query("Check Answer", || Box::new(CheckAnswer)),
+        query("Explain", || Box::new(Explain)),
+        query("Cancel", || Box::new(CancelRun)),
+        query("Previous Challenge", || Box::new(PreviousChallenge)),
+        query("Next Challenge", || Box::new(NextChallenge)),
+        query("Show Next Hint", || Box::new(ShowNextHint)),
+        hint_policy("Hints: Progressive", "progressive", || {
+            Box::new(HintsProgressive)
+        }),
+        hint_policy("Hints: Always Available", "always", || {
+            Box::new(HintsAlways)
+        }),
+        hint_policy("Hints: Off", "off", || Box::new(HintsOff)),
+    ]
+}
+
+/// The macOS menu bar, made from [`commands`], with the hint policy
+/// `policy` checked.
+pub fn menus(policy: &str) -> Vec<Menu> {
     let commands = commands();
     let mut names: Vec<&str> = Vec::new();
     for command in &commands {
@@ -158,19 +209,33 @@ pub fn menus() -> Vec<Menu> {
     }
     names
         .into_iter()
-        .map(|name| {
-            let items = commands.iter().filter(|command| command.menu == name);
-            Menu::new(name).items(items.map(menu_item))
-        })
+        .map(|name| menu(name, &commands, policy))
         .collect()
 }
 
-fn menu_item(command: &Command) -> MenuItem {
+/// Menu `name`: its commands, then its hint policies in a submenu.
+fn menu(name: &'static str, commands: &[Command], policy: &str) -> Menu {
+    let (policies, plain): (Vec<&Command>, Vec<&Command>) = commands
+        .iter()
+        .filter(|command| command.menu == name)
+        .partition(|command| command.hint_policy.is_some());
+    let submenu = (!policies.is_empty()).then(|| {
+        let items = policies.into_iter().map(|item| menu_item(item, policy));
+        MenuItem::submenu(Menu::new(HINTS_MENU).items(items))
+    });
+    let items = plain.into_iter().map(|item| menu_item(item, policy));
+    Menu::new(name).items(items.chain(submenu))
+}
+
+/// `command`'s menu item, checked when it chooses the policy `policy`.
+fn menu_item(command: &Command, policy: &str) -> MenuItem {
+    let prefix = format!("{HINTS_MENU}: ");
+    let name = command.label.strip_prefix(&prefix);
     MenuItem::Action {
-        name: command.label.into(),
+        name: name.unwrap_or(command.label).into(),
         action: (command.action)(),
         os_action: None,
-        checked: false,
+        checked: command.hint_policy == Some(policy),
         disabled: false,
     }
 }
@@ -178,6 +243,6 @@ fn menu_item(command: &Command) -> MenuItem {
 /// Registers the bindings, the menu bar and the app-wide actions.
 pub fn install(cx: &mut App) {
     cx.bind_keys(key_bindings());
-    cx.set_menus(menus());
+    cx.set_menus(menus("progressive"));
     cx.on_action(|_: &Quit, cx| cx.quit());
 }

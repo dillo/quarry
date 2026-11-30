@@ -6,11 +6,15 @@
 use quarry_challenges::{
     catalog::Position,
     check::{CheckError, Expectation},
+    hints::HintPolicy,
     track::{Challenge, Track},
 };
 use quarry_store::progress::ProgressRow;
 
-use super::format;
+use super::{
+    format,
+    hints::{self, Hints},
+};
 
 /// What a right answer looks like, as far as it is known.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -45,8 +49,19 @@ pub struct Brief {
     pub order: &'static str,
     /// The concepts it practises.
     pub concepts: Vec<String>,
+    /// The hints section, unless hints are off.
+    pub hints: Option<Hints>,
     /// "Attempts: 2".
     pub attempts: String,
+}
+
+/// What decides the help a challenge shows.
+#[derive(Clone, Copy)]
+pub struct Help<'a> {
+    /// What unlocks hints.
+    pub policy: &'a dyn HintPolicy,
+    /// The challenge's progress.
+    pub row: &'a ProgressRow,
 }
 
 /// The brief for `challenge`, challenge `position` of `track`.
@@ -55,8 +70,9 @@ pub fn brief(
     challenge: &Challenge,
     position: Position,
     expected: &Expected,
-    row: &ProgressRow,
+    help: &Help<'_>,
 ) -> Brief {
+    let Help { policy, row } = *help;
     Brief {
         place: format!(
             "{} · Challenge {} of {}",
@@ -71,6 +87,7 @@ pub fn brief(
             "Any order"
         },
         concepts: challenge.concepts.clone(),
+        hints: hints::hints(policy, challenge, row),
         attempts: format!("Attempts: {}", row.checks),
     }
 }

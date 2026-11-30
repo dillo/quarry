@@ -3,8 +3,8 @@
 use std::time::Instant;
 
 use gpui_kit::{
-    AnyElement, BoxShadow, Context, InteractiveElement, IntoElement, ParentElement, Render,
-    SharedString, StatefulInteractiveElement, Styled, TestSupportExt, Window,
+    AnyElement, BoxShadow, Context, Div, InteractiveElement, IntoElement, ParentElement, Render,
+    SharedString, Stateful, StatefulInteractiveElement, Styled, TestSupportExt, Window,
     component::tooltip::Tooltip, div, point, prelude::FluentBuilder, px,
 };
 use quarry_ui_kit::{
@@ -37,9 +37,6 @@ impl Render for Workspace {
             .on_action(cx.listener(Self::run_statement))
             .on_action(cx.listener(Self::run_all))
             .on_action(cx.listener(Self::explain))
-            .on_action(cx.listener(Self::check_answer))
-            .on_action(cx.listener(Self::previous_challenge))
-            .on_action(cx.listener(Self::next_challenge))
             .on_action(cx.listener(Self::cancel))
             .on_action(cx.listener(Self::new_tab))
             .on_action(cx.listener(Self::close_tab))
@@ -54,6 +51,7 @@ impl Render for Workspace {
             .on_action(cx.listener(Self::copy_csv))
             .on_action(cx.listener(Self::copy_json))
             .on_action(cx.listener(Self::open_palette))
+            .map(|root| Self::challenge_actions(root, cx))
             .size_full()
             .relative()
             .flex()
@@ -89,6 +87,17 @@ const GLOW_BLUR: f32 = 64.0;
 const GLOW_STRENGTH: f32 = 0.6;
 
 impl Workspace {
+    /// `root`, handling the challenge commands.
+    fn challenge_actions(root: Stateful<Div>, cx: &Context<Self>) -> Stateful<Div> {
+        root.on_action(cx.listener(Self::check_answer))
+            .on_action(cx.listener(Self::previous_challenge))
+            .on_action(cx.listener(Self::next_challenge))
+            .on_action(cx.listener(Self::show_next_hint))
+            .on_action(cx.listener(Self::hints_progressive))
+            .on_action(cx.listener(Self::hints_always))
+            .on_action(cx.listener(Self::hints_off))
+    }
+
     /// The pulse still running at `now`; a finished one is cleared. While
     /// it or the theme's cross-fade runs, the window keeps drawing frames.
     fn animate(&mut self, now: Instant, window: &mut Window, cx: &Context<Self>) -> Option<Pulse> {

@@ -6,6 +6,7 @@ mod brief;
 mod challenges;
 mod check;
 mod copy;
+mod hints;
 mod palette;
 mod progress;
 mod runs;

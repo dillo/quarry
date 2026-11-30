@@ -6,8 +6,12 @@
 
 mod brief;
 mod empty;
+mod hints;
 
-pub use self::brief::{NEXT, PREV, TITLE};
+pub use self::{
+    brief::{NEXT, PREV, TITLE},
+    hints::{HINTS, SHOW_HINT},
+};
 
 use gpui_kit::{AnyElement, Context};
 

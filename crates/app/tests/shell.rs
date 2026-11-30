@@ -3,8 +3,9 @@
 
 use std::{cell::Cell, path::Path, rc::Rc};
 
-use gpui_kit::{MenuItem, TestAppContext, px};
+use gpui_kit::{Menu, MenuItem, TestAppContext, px};
 use quarry::shell::{actions, store, window};
+use quarry_challenges::hints::HintPolicyRegistry;
 use quarry_store::drafts::Drafts;
 use quarry_ui_kit::{Aurora, Preference};
 
@@ -35,14 +36,21 @@ fn the_window_has_a_transparent_titlebar_and_the_default_size(cx: &mut TestAppCo
 }
 
 #[test]
-fn every_command_but_the_other_copy_formats_has_a_key_binding() {
+fn every_command_but_the_copy_formats_and_hints_has_a_key_binding() {
     let bound: Vec<&str> = actions::key_bindings()
         .iter()
         .map(|binding| binding.action().name())
         .collect();
-    let unbound = ["quarry::CopyCsv", "quarry::CopyJson"];
+    let unbound = [
+        "quarry::CopyCsv",
+        "quarry::CopyJson",
+        "quarry::ShowNextHint",
+        "quarry::HintsProgressive",
+        "quarry::HintsAlways",
+        "quarry::HintsOff",
+    ];
     let commands = actions::commands();
-    assert_eq!(commands.len(), 21);
+    assert_eq!(commands.len(), 25);
     for command in commands {
         let name = (command.action)().name();
         assert!(
@@ -52,35 +60,70 @@ fn every_command_but_the_other_copy_formats_has_a_key_binding() {
     }
 }
 
-#[test]
-fn the_menus_are_the_command_table_in_order() {
-    let menus = actions::menus();
-    let names: Vec<&str> = menus.iter().map(|menu| menu.name.as_ref()).collect();
-    assert_eq!(names, ["Quarry", "File", "Edit", "Query", "View"]);
-    let items: Vec<String> = menus
+/// Every item's name in `menus`, a submenu's after its menu's, and whether
+/// it is checked.
+fn menu_items(menus: &[Menu]) -> Vec<(String, bool)> {
+    menus
         .iter()
         .flat_map(|menu| &menu.items)
-        .filter_map(|item| match item {
-            MenuItem::Action { name, .. } => Some(name.to_string()),
-            _ => None,
+        .flat_map(|item| match item {
+            MenuItem::Action { name, checked, .. } => vec![(name.to_string(), *checked)],
+            MenuItem::Submenu(menu) => menu_items(std::slice::from_ref(menu)),
+            _ => Vec::new(),
         })
+        .collect()
+}
+
+#[test]
+fn the_menus_are_the_command_table_in_order() {
+    let menus = actions::menus("progressive");
+    let names: Vec<&str> = menus.iter().map(|menu| menu.name.as_ref()).collect();
+    assert_eq!(names, ["Quarry", "File", "Edit", "Query", "View"]);
+    let items: Vec<String> = menu_items(&menus)
+        .into_iter()
+        .map(|(name, _)| name)
         .collect();
     let labels: Vec<&str> = actions::commands()
         .iter()
-        .map(|command| command.label)
+        .map(|command| command.label.trim_start_matches("Hints: "))
         .collect();
     assert_eq!(items, labels);
     assert_eq!(items[3..6], ["Copy as TSV", "Copy as CSV", "Copy as JSON"]);
-    assert_eq!(
-        items[6..11],
-        [
-            "Run Statement",
-            "Run All",
-            "Check Answer",
-            "Explain",
-            "Cancel"
-        ]
-    );
+    assert_eq!(items[6..8], ["Run Statement", "Run All"]);
+}
+
+#[test]
+fn the_current_hint_policy_is_checked_in_the_hints_submenu() {
+    let submenus = |policy| {
+        let menus = actions::menus(policy);
+        let items = menus.into_iter().flat_map(|menu| menu.items);
+        items
+            .filter_map(|item| match item {
+                MenuItem::Submenu(menu) => Some((menu.name.to_string(), menu_items(&[menu]))),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+    let off = submenus("off");
+    assert_eq!(off.len(), 1);
+    assert_eq!(off[0].0, "Hints");
+    let checked: Vec<bool> = off[0].1.iter().map(|(_, checked)| *checked).collect();
+    assert_eq!(checked, [false, false, true]);
+    assert!(submenus("progressive")[0].1[0].1);
+}
+
+#[test]
+fn every_hint_policy_has_a_command() {
+    let policies = HintPolicyRegistry::standard();
+    let known: Vec<(String, &str)> = policies
+        .policies()
+        .map(|policy| (format!("Hints: {}", policy.label()), policy.id()))
+        .collect();
+    let commands: Vec<(String, &str)> = actions::commands()
+        .iter()
+        .filter_map(|command| Some((command.label.to_owned(), command.hint_policy?)))
+        .collect();
+    assert_eq!(commands, known);
 }
 
 #[test]

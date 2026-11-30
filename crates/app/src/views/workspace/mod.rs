@@ -9,6 +9,7 @@
 mod challenges;
 mod copy;
 mod drafts;
+mod hints;
 mod layout;
 mod palette;
 mod progress;
@@ -36,6 +37,7 @@ pub use self::{
     challenges::NOT_A_CHALLENGE,
     copy::NOTE_TIME,
     drafts::{AUTOSAVE, SavedTabs, save_in_order},
+    hints::HINTS_NEED_A_CHALLENGE,
     progress::{Save, SaveQueue, SavedProgress},
     tab_strip::tab_element_id,
 };
@@ -52,7 +54,7 @@ use crate::{
         statements::RunOutput,
         tabs::{Tab, TabId, TabList},
     },
-    shell::actions::{CycleTheme, FocusEditor, FocusSidebar, ToggleInspector, ToggleSidebar},
+    shell::actions::{self, CycleTheme, FocusEditor, FocusSidebar, ToggleInspector, ToggleSidebar},
     tracks::Tracks,
 };
 
@@ -153,10 +155,17 @@ impl Workspace {
             shown_palette: WeakEntity::new_invalid(),
             _quit: Self::save_on_quit(cx),
         };
-        workspace.add_views(&drafts, window, cx);
-        workspace.read_schema(cx);
-        Self::save_on_close(window.window_handle().window_id(), cx);
+        workspace.start(&drafts, window, cx);
         workspace
+    }
+
+    /// Opens the saved tabs, reads the schema, checks the hint policy's menu
+    /// item, and saves when the window closes.
+    fn start(&mut self, drafts: &Drafts, window: &mut Window, cx: &mut Context<Self>) {
+        self.add_views(drafts, window, cx);
+        self.read_schema(cx);
+        cx.set_menus(actions::menus(self.challenges.policy));
+        Self::save_on_close(window.window_handle().window_id(), cx);
     }
 
     /// Saves the tabs when the app quits, for as long as the subscription

@@ -8,6 +8,7 @@ pub mod closed_tabs;
 pub mod copy;
 pub mod drain;
 pub mod format;
+pub mod hints;
 pub mod messages;
 pub mod palette;
 pub mod plan_tree;

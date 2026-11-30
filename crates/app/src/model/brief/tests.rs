@@ -1,11 +1,12 @@
 use quarry_challenges::{
     catalog::Position,
     check::{CheckError, Expectation},
+    hints::HintPolicyRegistry,
     track::{Challenge, Track},
 };
 use quarry_store::progress::ProgressRow;
 
-use super::{Brief, Expected, brief};
+use super::{Brief, Expected, Help, brief};
 
 fn track() -> Track {
     Track {
@@ -44,6 +45,7 @@ fn ready(columns: &[&str], rows: usize) -> Expected {
 }
 
 fn of(expected: &Expected, ordered: bool, checks: u32) -> Brief {
+    let policies = HintPolicyRegistry::standard();
     let row = ProgressRow {
         checks,
         ..ProgressRow::default()
@@ -53,7 +55,10 @@ fn of(expected: &Expected, ordered: bool, checks: u32) -> Brief {
         &challenge(ordered),
         Position { index: 2, of: 5 },
         expected,
-        &row,
+        &Help {
+            policy: policies.get("off"),
+            row: &row,
+        },
     )
 }
 
@@ -72,6 +77,7 @@ fn the_brief_places_and_tells_the_challenge() {
             ],
             order: "Any order",
             concepts: vec!["SELECT".to_owned(), "columns".to_owned()],
+            hints: None,
             attempts: "Attempts: 2".to_owned(),
         }
     );

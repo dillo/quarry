@@ -8,6 +8,7 @@ use gpui_kit::{AppContext, Context, Window};
 use quarry_challenges::{
     catalog::{ChallengeId, Neighbours},
     check::{self, CheckError, Verdict},
+    hints::HintPolicyRegistry,
     track::Challenge,
 };
 use quarry_engine::session::Session;
@@ -20,7 +21,8 @@ use super::{
 };
 use crate::{
     model::{
-        brief::{self, Brief, Expected},
+        brief::{self, Brief, Expected, Help},
+        hints,
         progress::Progress,
         tabs::TabId,
         verdict::Solve,
@@ -40,6 +42,8 @@ pub(super) struct Challenges {
     sandboxes: BTreeMap<TabId, Sandbox>,
     pub(super) progress: Progress,
     pub(super) keeper: ProgressKeeper,
+    pub(super) policies: HintPolicyRegistry,
+    pub(super) policy: &'static str,
 }
 
 impl Challenges {
@@ -57,6 +61,8 @@ impl Challenges {
         Self {
             tracks,
             sandboxes: BTreeMap::new(),
+            policies: HintPolicyRegistry::standard(),
+            policy: hints::policy_id(progress.hint_policy),
             progress: Progress::new(progress),
             keeper,
         }
@@ -279,7 +285,11 @@ impl Workspace {
         let position = tracks.catalog().position(id)?;
         let expected = tracks.expected(id);
         let row = self.challenges.progress.of(id);
-        Some(brief::brief(track, challenge, position, &expected, &row))
+        let help = Help {
+            policy: self.hint_policy(),
+            row: &row,
+        };
+        Some(brief::brief(track, challenge, position, &expected, &help))
     }
 
     /// The challenges before and after the active one; none outside a
