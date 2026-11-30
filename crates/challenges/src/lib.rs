@@ -4,6 +4,7 @@ pub mod catalog;
 pub mod check;
 pub mod embedded;
 pub mod error;
+pub mod hints;
 pub mod kind;
 pub mod rules;
 pub mod run;
