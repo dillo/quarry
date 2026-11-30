@@ -18,7 +18,10 @@ use quarry_ui_kit::{
 
 use super::{INSPECTOR_WIDTH, SIDEBAR_WIDTH, Workspace};
 use crate::{
-    model::{format, status},
+    model::{
+        format,
+        status::{self, SaveWarning},
+    },
     shell::actions::WORKSPACE,
 };
 
@@ -86,14 +89,14 @@ const GLOW_BLUR: f32 = 64.0;
 const GLOW_STRENGTH: f32 = 0.6;
 
 impl Workspace {
-    /// The pulse still running at `now`. While it or the theme's
-    /// cross-fade runs, the window keeps drawing frames.
-    fn animate(&self, now: Instant, window: &mut Window, cx: &Context<Self>) -> Option<Pulse> {
-        let pulsing = self.pulse.filter(|pulse| !pulse.is_done(now));
-        if Aurora::is_transitioning(cx) || pulsing.is_some() {
+    /// The pulse still running at `now`; a finished one is cleared. While
+    /// it or the theme's cross-fade runs, the window keeps drawing frames.
+    fn animate(&mut self, now: Instant, window: &mut Window, cx: &Context<Self>) -> Option<Pulse> {
+        self.pulse = self.pulse.filter(|pulse| !pulse.is_done(now));
+        if Aurora::is_transitioning(cx) || self.pulse.is_some() {
             window.request_animation_frame();
         }
-        pulsing
+        self.pulse
     }
 
     fn sidebar(&self, cx: &Context<Self>) -> AnyElement {
@@ -162,8 +165,9 @@ impl Workspace {
         let cursor = tab.editor().read(cx).cursor_position();
         let place = format::position(cursor.line, cursor.character);
         let mut bar = StatusBar::new().left(format!("● {}", self.database()));
-        if let Some(problem) = self.drafts_problem() {
-            bar = bar.left(drafts_warning(problem));
+        let (drafts, progress) = (self.drafts_problem(), self.progress_problem());
+        if let Some(warning) = status::save_warning(drafts, progress) {
+            bar = bar.left(save_warning(&warning));
         }
         if let Some(note) = self.note() {
             bar = bar.left(copy_note(note));
@@ -175,12 +179,13 @@ impl Workspace {
     }
 }
 
-/// The quiet warning that drafts aren't being saved, with the reason on hover.
-fn drafts_warning(problem: &str) -> AnyElement {
-    let reason = SharedString::from(problem.to_owned());
+/// The quiet warning that something isn't being saved, with the reason on
+/// hover.
+fn save_warning(warning: &SaveWarning) -> AnyElement {
+    let reason = SharedString::from(warning.reason.clone());
     div()
         .id("drafts-warning")
-        .child("Drafts aren't being saved")
+        .child(warning.text)
         .tooltip(move |window, cx| Tooltip::new(reason.clone()).build(window, cx))
         .test_support()
         .into_any_element()

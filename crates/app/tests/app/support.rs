@@ -11,15 +11,32 @@ use quarry::{
     sample,
     shell::actions,
     tracks::Tracks,
-    views::workspace::{Databases, POLL, SavedTabs, Workspace},
+    views::workspace::{Databases, POLL, Saved, SavedProgress, SavedTabs, Workspace},
 };
 use quarry_challenges::{catalog::Catalog, embedded::RawTrack};
 use quarry_engine::error::EngineError;
-use quarry_store::drafts::{DraftStore, Forgetful};
+use quarry_store::{
+    clock::Clock,
+    drafts::{DraftStore, Forgetful},
+    error::StoreError,
+    progress::ProgressStore,
+};
 use quarry_ui_kit::{Aurora, Preference};
 
 /// How long a test waits for the session thread before giving up.
 const PATIENCE: Duration = Duration::from_secs(10);
+
+/// The day tests run on, unless they choose another.
+pub const TODAY: i64 = 20_785;
+
+/// A clock that always tells the same day, or fails.
+pub struct FixedDay(pub Result<i64, StoreError>);
+
+impl Clock for FixedDay {
+    fn today(&self) -> Result<i64, StoreError> {
+        self.0.clone()
+    }
+}
 
 /// Initializes GPUI, Quarry's actions and the Dark theme.
 pub fn install(cx: &mut TestAppContext) {
@@ -56,14 +73,36 @@ pub fn open_on(
     store: Arc<dyn DraftStore>,
     tracks: Tracks,
 ) -> Result<(Entity<Workspace>, &mut VisualTestContext), EngineError> {
+    let saved = Saved {
+        tabs: SavedTabs {
+            store,
+            problem: None,
+        },
+        progress: progress_in(Arc::new(Forgetful), TODAY),
+    };
+    open_saved(cx, saved, tracks)
+}
+
+/// Progress kept in `store`, on the day `today`.
+pub fn progress_in(store: Arc<dyn ProgressStore>, today: i64) -> SavedProgress {
+    SavedProgress {
+        store,
+        clock: Arc::new(FixedDay(Ok(today))),
+        problem: None,
+    }
+}
+
+/// A workspace on a fresh sample database and `tracks`, with what `saved`
+/// holds. Call [`install`] first.
+pub fn open_saved(
+    cx: &mut TestAppContext,
+    saved: Saved,
+    tracks: Tracks,
+) -> Result<(Entity<Workspace>, &mut VisualTestContext), EngineError> {
     let databases = Databases {
         session: sample::open()?,
         name: sample::NAME.to_owned(),
         tracks,
-    };
-    let saved = SavedTabs {
-        store,
-        problem: None,
     };
     let mut opened = None;
     let handle = cx.add_window(|window, cx| {

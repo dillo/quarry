@@ -14,7 +14,10 @@ use quarry_engine::session::Session;
 use quarry_store::drafts::Draft;
 use quarry_ui_kit::{Pulse, tokens::motion};
 
-use super::Workspace;
+use super::{
+    Workspace,
+    progress::{ProgressKeeper, SavedProgress},
+};
 use crate::{
     model::{
         brief::{self, Brief, Expected},
@@ -35,7 +38,8 @@ pub const NOT_A_CHALLENGE: &str = "Check answer works in challenge tabs";
 pub(super) struct Challenges {
     tracks: Tracks,
     sandboxes: BTreeMap<TabId, Sandbox>,
-    progress: Progress,
+    pub(super) progress: Progress,
+    pub(super) keeper: ProgressKeeper,
 }
 
 impl Challenges {
@@ -47,12 +51,14 @@ impl Challenges {
         Some(challenge.title.clone())
     }
 
-    /// `tracks`, with no challenge tab open.
-    pub(super) fn new(tracks: Tracks) -> Self {
+    /// `tracks` with the progress in `saved`, and no challenge tab open.
+    pub(super) fn new(tracks: Tracks, saved: SavedProgress) -> Self {
+        let (keeper, progress) = ProgressKeeper::open(saved);
         Self {
             tracks,
             sandboxes: BTreeMap::new(),
-            progress: Progress::default(),
+            progress: Progress::new(progress),
+            keeper,
         }
     }
 }
@@ -224,7 +230,9 @@ impl Workspace {
         let Some(id) = self.challenge(tab).cloned() else {
             return;
         };
-        self.challenges.progress.record(&id, outcome);
+        if let Some(change) = self.challenges.progress.record(&id, outcome) {
+            self.keep(change, cx);
+        }
         if outcome.as_ref().is_ok_and(Verdict::is_solved) {
             self.start_pulse(cx);
         }

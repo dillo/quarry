@@ -7,6 +7,7 @@ mod challenges;
 mod check;
 mod copy;
 mod palette;
+mod progress;
 mod runs;
 mod support;
 mod tabs;

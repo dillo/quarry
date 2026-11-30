@@ -2,14 +2,16 @@
 //!
 //! This module owns the workspace's state and its window commands;
 //! [`tabs`] opens, closes and switches tabs, [`challenges`] gives
-//! challenge tabs their sandboxes, [`drafts`] saves them, [`runs`] submits
-//! runs and reads the schema, and [`layout`] draws it.
+//! challenge tabs their sandboxes, [`drafts`] saves them, [`progress`] saves
+//! progress, [`runs`] submits runs and reads the schema, and [`layout`]
+//! draws it.
 
 mod challenges;
 mod copy;
 mod drafts;
 mod layout;
 mod palette;
+mod progress;
 mod runs;
 mod tab_strip;
 mod tabs;
@@ -34,6 +36,7 @@ pub use self::{
     challenges::NOT_A_CHALLENGE,
     copy::NOTE_TIME,
     drafts::{AUTOSAVE, SavedTabs, save_in_order},
+    progress::{Save, SaveQueue, SavedProgress},
     tab_strip::tab_element_id,
 };
 use super::{
@@ -73,6 +76,14 @@ pub struct Databases {
     pub tracks: Tracks,
 }
 
+/// What a workspace was saved with: its tabs and the progress made.
+pub struct Saved {
+    /// The tabs and their drafts.
+    pub tabs: SavedTabs,
+    /// Progress through the challenges.
+    pub progress: SavedProgress,
+}
+
 /// The main window's content.
 ///
 /// Every tab in `tabs` has a view in `views`; challenge tabs also have a
@@ -106,15 +117,15 @@ pub struct Workspace {
 }
 
 impl Workspace {
-    /// A workspace on `databases`, with the tabs saved in `saved`.
+    /// A workspace on `databases`, with the tabs and progress in `saved`.
     pub fn new(
         databases: Databases,
-        saved: SavedTabs,
+        saved: Saved,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let (store, drafts, problem) = saved.open();
-        let challenges = Challenges::new(databases.tracks);
+        let (store, drafts, problem) = saved.tabs.open();
+        let challenges = Challenges::new(databases.tracks, saved.progress);
         let mut workspace = Self {
             session: databases.session,
             database: databases.name,

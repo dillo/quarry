@@ -14,7 +14,7 @@ fn the_main_window_opens_on_the_sample(cx: &mut TestAppContext) {
         gpui_kit::init(cx);
         actions::install(cx);
         assert_eq!(Aurora::install(Preference::Dark, cx), Ok(()));
-        window::open_main(store::saved_tabs(None), cx)
+        window::open_main(store::saved(None), cx)
     });
     assert_eq!(opened, Ok(()));
     assert_eq!(cx.windows().len(), 1);
@@ -99,13 +99,18 @@ fn a_store_that_cannot_open_keeps_nothing_and_says_why() {
     let dir = tempfile::tempdir().expect("a temporary folder");
     let blocker = dir.path().join("file");
     std::fs::write(&blocker, "not a folder").expect("a file");
-    let saved = store::saved_tabs(Some(&blocker.join("quarry.db")));
-    assert!(saved.problem.is_some_and(|p| p.starts_with("Cannot open")));
-    assert_eq!(saved.store.load(), Ok(Drafts::default()));
-    assert_eq!(saved.store.save(&Drafts::default()), Ok(()));
-    let none = store::saved_tabs(None);
+    let saved = store::saved(Some(&blocker.join("quarry.db")));
+    assert!(
+        saved
+            .tabs
+            .problem
+            .is_some_and(|p| p.starts_with("Cannot open"))
+    );
+    assert_eq!(saved.tabs.store.load(), Ok(Drafts::default()));
+    assert_eq!(saved.tabs.store.save(&Drafts::default()), Ok(()));
+    let none = store::saved(None);
     assert_eq!(
-        none.problem.as_deref(),
+        none.tabs.problem.as_deref(),
         Some("There is no home folder to save drafts in.")
     );
 }
@@ -113,8 +118,8 @@ fn a_store_that_cannot_open_keeps_nothing_and_says_why() {
 #[test]
 fn a_store_that_opens_has_no_problem() {
     let dir = tempfile::tempdir().expect("a temporary folder");
-    let saved = store::saved_tabs(Some(&dir.path().join("quarry.db")));
-    assert_eq!(saved.problem, None);
+    let saved = store::saved(Some(&dir.path().join("quarry.db")));
+    assert_eq!(saved.tabs.problem, None);
 }
 
 #[gpui_kit::test]
@@ -126,7 +131,7 @@ fn closing_the_last_window_is_noticed(cx: &mut TestAppContext) {
         actions::install(cx);
         assert_eq!(Aurora::install(Preference::Dark, cx), Ok(()));
         window::on_last_window_closed(cx, move |_| seen.set(true));
-        assert_eq!(window::open_main(store::saved_tabs(None), cx), Ok(()));
+        assert_eq!(window::open_main(store::saved(None), cx), Ok(()));
     });
     let windows = cx.windows();
     assert!(!closed.get());
