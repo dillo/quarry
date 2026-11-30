@@ -1,16 +1,18 @@
 //! The `SQLite` file behind every store trait.
 
 use std::{
+    collections::BTreeSet,
     path::Path,
     sync::{Mutex, MutexGuard, PoisonError},
 };
 
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::{Connection, OptionalExtension, Row, params};
 
 use crate::{
     drafts::{Draft, DraftStore, Drafts},
     error::StoreError,
     migrations,
+    progress::{MAX_HINTS, Mark, Progress, ProgressRow, ProgressStore},
 };
 
 /// Quarry's local database: one file, migrated on open.
@@ -176,5 +178,86 @@ impl DraftStore for SqliteStore {
         )?;
         transaction.commit()?;
         Ok(())
+    }
+}
+
+/// Every challenge's progress, by id.
+fn load_rows(connection: &Connection) -> Result<Vec<ProgressRow>, StoreError> {
+    let mut statement = connection.prepare(
+        "SELECT challenge, checks, wrong, hints, revealed, mark FROM progress ORDER BY challenge",
+    )?;
+    let rows = statement.query_map([], progress_row)?;
+    Ok(rows.collect::<Result<Vec<_>, _>>()?)
+}
+
+/// One row of `progress`, with any number out of range clamped.
+fn progress_row(row: &Row<'_>) -> Result<ProgressRow, rusqlite::Error> {
+    Ok(ProgressRow {
+        challenge: row.get(0)?,
+        checks: counter(row.get(1)?),
+        wrong: counter(row.get(2)?),
+        hints: hints(row.get(3)?),
+        revealed: row.get::<_, i64>(4)? != 0,
+        mark: Mark::from_code(row.get(5)?),
+    })
+}
+
+/// A stored count, clamped into range.
+fn counter(value: i64) -> u32 {
+    u32::try_from(value.max(0)).unwrap_or(u32::MAX)
+}
+
+/// A stored number of open hints, clamped into range.
+fn hints(value: i64) -> u8 {
+    u8::try_from(value.max(0)).map_or(MAX_HINTS, |n| n.min(MAX_HINTS))
+}
+
+/// The days that count towards the streak.
+fn load_days(connection: &Connection) -> Result<BTreeSet<i64>, StoreError> {
+    let mut statement = connection.prepare("SELECT day FROM solve_days")?;
+    let days = statement.query_map([], |row| row.get(0))?;
+    Ok(days.collect::<Result<BTreeSet<_>, _>>()?)
+}
+
+/// Replaces `row`'s challenge's progress.
+fn save_row(connection: &Connection, row: &ProgressRow) -> Result<(), StoreError> {
+    connection.execute(
+        "INSERT OR REPLACE INTO progress (challenge, checks, wrong, hints, revealed, mark)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+        params![
+            row.challenge,
+            row.checks,
+            row.wrong,
+            row.hints,
+            row.revealed,
+            row.mark.code()
+        ],
+    )?;
+    Ok(())
+}
+
+impl ProgressStore for SqliteStore {
+    fn load_progress(&self) -> Result<Progress, StoreError> {
+        let connection = self.connection();
+        Ok(Progress {
+            rows: load_rows(&connection)?,
+            days: load_days(&connection)?,
+            hint_policy: load_state(&connection, "hint_policy")?,
+        })
+    }
+
+    fn save_progress(&self, row: &ProgressRow, solved_on: Option<i64>) -> Result<(), StoreError> {
+        let mut connection = self.connection();
+        let transaction = connection.transaction()?;
+        save_row(&transaction, row)?;
+        if let Some(day) = solved_on {
+            transaction.execute("INSERT OR IGNORE INTO solve_days (day) VALUES (?1)", [day])?;
+        }
+        transaction.commit()?;
+        Ok(())
+    }
+
+    fn save_hint_policy(&self, policy: i64) -> Result<(), StoreError> {
+        save_state(&self.connection(), "hint_policy", policy)
     }
 }
