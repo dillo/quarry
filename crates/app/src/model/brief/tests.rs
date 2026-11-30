@@ -3,9 +3,9 @@ use quarry_challenges::{
     check::{CheckError, Expectation},
     track::{Challenge, Track},
 };
+use quarry_store::progress::ProgressRow;
 
 use super::{Brief, Expected, brief};
-use crate::model::attempts::Tally;
 
 fn track() -> Track {
     Track {
@@ -44,16 +44,16 @@ fn ready(columns: &[&str], rows: usize) -> Expected {
 }
 
 fn of(expected: &Expected, ordered: bool, checks: u32) -> Brief {
-    let tally = Tally {
+    let row = ProgressRow {
         checks,
-        solved: false,
+        ..ProgressRow::default()
     };
     brief(
         &track(),
         &challenge(ordered),
         Position { index: 2, of: 5 },
         expected,
-        tally,
+        &row,
     )
 }
 

@@ -17,8 +17,8 @@ use quarry_ui_kit::{Pulse, tokens::motion};
 use super::Workspace;
 use crate::{
     model::{
-        attempts::Attempts,
         brief::{self, Brief, Expected},
+        progress::Progress,
         tabs::TabId,
         verdict::Solve,
     },
@@ -30,12 +30,12 @@ use crate::{
 /// What ⌘⇧↵ says in a tab that isn't a challenge tab.
 pub const NOT_A_CHALLENGE: &str = "Check answer works in challenge tabs";
 
-/// The tracks, the sandbox of every open challenge tab, and this
-/// session's attempts.
+/// The tracks, the sandbox of every open challenge tab, and the
+/// progress made.
 pub(super) struct Challenges {
     tracks: Tracks,
     sandboxes: BTreeMap<TabId, Sandbox>,
-    attempts: Attempts,
+    progress: Progress,
 }
 
 impl Challenges {
@@ -52,7 +52,7 @@ impl Challenges {
         Self {
             tracks,
             sandboxes: BTreeMap::new(),
-            attempts: Attempts::default(),
+            progress: Progress::default(),
         }
     }
 }
@@ -224,7 +224,7 @@ impl Workspace {
         let Some(id) = self.challenge(tab).cloned() else {
             return;
         };
-        self.challenges.attempts.record(&id, outcome);
+        self.challenges.progress.record(&id, outcome);
         if outcome.as_ref().is_ok_and(Verdict::is_solved) {
             self.start_pulse(cx);
         }
@@ -253,7 +253,7 @@ impl Workspace {
         let title = |id: &ChallengeId| tracks.challenge(id).map(|(_, c)| c.title.clone());
         Solve {
             title: title(id).unwrap_or_default(),
-            attempt: self.challenges.attempts.of(id).checks,
+            attempt: self.challenges.progress.of(id).checks,
             next: tracks
                 .catalog()
                 .neighbours(id)
@@ -270,8 +270,8 @@ impl Workspace {
         let (track, challenge) = tracks.challenge(id)?;
         let position = tracks.catalog().position(id)?;
         let expected = tracks.expected(id);
-        let tally = self.challenges.attempts.of(id);
-        Some(brief::brief(track, challenge, position, &expected, tally))
+        let row = self.challenges.progress.of(id);
+        Some(brief::brief(track, challenge, position, &expected, &row))
     }
 
     /// The challenges before and after the active one; none outside a
@@ -314,9 +314,9 @@ impl Workspace {
         self.open_next_challenge(window, cx);
     }
 
-    /// This session's attempts.
-    pub fn attempts(&self) -> &Attempts {
-        &self.challenges.attempts
+    /// How far each challenge has been taken.
+    pub fn progress(&self) -> &Progress {
+        &self.challenges.progress
     }
 
     /// The open tab playing challenge `id`.

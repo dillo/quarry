@@ -8,8 +8,9 @@ use quarry_challenges::{
     check::{CheckError, Expectation},
     track::{Challenge, Track},
 };
+use quarry_store::progress::ProgressRow;
 
-use super::{attempts::Tally, format};
+use super::format;
 
 /// What a right answer looks like, as far as it is known.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -54,7 +55,7 @@ pub fn brief(
     challenge: &Challenge,
     position: Position,
     expected: &Expected,
-    tally: Tally,
+    row: &ProgressRow,
 ) -> Brief {
     Brief {
         place: format!(
@@ -70,7 +71,7 @@ pub fn brief(
             "Any order"
         },
         concepts: challenge.concepts.clone(),
-        attempts: format!("Attempts: {}", tally.checks),
+        attempts: format!("Attempts: {}", row.checks),
     }
 }
 
