@@ -62,6 +62,49 @@ fn every_command_but_the_copy_formats_and_hints_has_a_key_binding() {
     }
 }
 
+/// Every command's label and its action's name, in menu order.
+const ACTIONS: [(&str, &str); 27] = [
+    ("Quit Quarry", "Quit"),
+    ("New Tab", "NewTab"),
+    ("Close Tab", "CloseTab"),
+    ("Copy as TSV", "CopyTsv"),
+    ("Copy as CSV", "CopyCsv"),
+    ("Copy as JSON", "CopyJson"),
+    ("Run Statement", "RunStatement"),
+    ("Run All", "RunAll"),
+    ("Check Answer", "CheckAnswer"),
+    ("Explain", "Explain"),
+    ("Cancel", "CancelRun"),
+    ("Previous Challenge", "PreviousChallenge"),
+    ("Next Challenge", "NextChallenge"),
+    ("Show Next Hint", "ShowNextHint"),
+    ("Reveal Solution…", "RevealSolution"),
+    ("Start Over Clean", "StartOverClean"),
+    ("Hints: Progressive", "HintsProgressive"),
+    ("Hints: Always Available", "HintsAlways"),
+    ("Hints: Off", "HintsOff"),
+    ("Open Palette", "OpenPalette"),
+    ("Next Tab", "NextTab"),
+    ("Previous Tab", "PreviousTab"),
+    ("Toggle Sidebar", "ToggleSidebar"),
+    ("Toggle Inspector", "ToggleInspector"),
+    ("Focus Sidebar", "FocusSidebar"),
+    ("Focus Editor", "FocusEditor"),
+    ("Cycle Theme", "CycleTheme"),
+];
+
+#[test]
+fn every_command_makes_its_own_action() {
+    let made: Vec<(&str, &str)> = actions::commands()
+        .iter()
+        .map(|command| {
+            let name = (command.action)().name();
+            (command.label, name.trim_start_matches("quarry::"))
+        })
+        .collect();
+    assert_eq!(made, ACTIONS);
+}
+
 /// Every item's name in `menus`, a submenu's after its menu's, and whether
 /// it is checked.
 fn menu_items(menus: &[Menu]) -> Vec<(String, bool)> {

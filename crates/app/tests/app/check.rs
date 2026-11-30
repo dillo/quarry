@@ -16,7 +16,8 @@ use super::{
     support::{drawn, open, run, settle, write},
 };
 
-fn state(workspace: &Entity<Workspace>, cx: &mut VisualTestContext) -> CheckState {
+/// Where the active tab's latest check is.
+pub fn state(workspace: &Entity<Workspace>, cx: &mut VisualTestContext) -> CheckState {
     cx.update(|_, cx| {
         workspace
             .read(cx)
@@ -254,7 +255,7 @@ fn reduced_motion_solves_without_a_pulse(cx: &mut TestAppContext) {
 }
 
 /// The active tab's card's "N of M solved" and streak.
-fn standing(
+pub fn standing(
     workspace: &Entity<Workspace>,
     cx: &mut VisualTestContext,
 ) -> Option<(String, Option<String>)> {

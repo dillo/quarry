@@ -1,14 +1,20 @@
 //! Progress survives a restart, is saved in order, and is never overwritten
 //! after a failed load.
 
-use std::sync::{
-    Arc, Mutex, PoisonError,
-    atomic::{AtomicBool, AtomicUsize, Ordering},
+use std::{
+    sync::{
+        Arc, Mutex, PoisonError,
+        atomic::{AtomicBool, AtomicUsize, Ordering},
+        mpsc::{Receiver, RecvTimeoutError, Sender, channel},
+    },
+    thread,
+    time::Duration,
 };
 
-use gpui_kit::{Action, Entity, TestAppContext, VisualTestContext};
+use gpui_kit::{Action, App, Entity, TestAppContext, VisualTestContext};
 use quarry::{
-    shell::actions::{HintsAlways, ShowNextHint},
+    model::verdict::CheckState,
+    shell::actions::{CheckAnswer, CloseTab, HintsAlways, ShowNextHint, StartOverClean},
     tracks::Tracks,
     views::workspace::{Save, SaveQueue, Saved, SavedProgress, SavedTabs, Workspace},
 };
@@ -23,8 +29,10 @@ use quarry_store::{
 
 use super::{
     challenges::open_challenge,
-    check::check_first_spin,
-    support::{FixedDay, TODAY, drawn, install, open, open_saved, progress_in, settle, write},
+    check::{check_first_spin, standing, state},
+    support::{
+        FixedDay, PATIENCE, TODAY, drawn, install, open, open_saved, progress_in, settle, write,
+    },
 };
 
 const SOLUTION: &str = "SELECT title, year FROM albums";
@@ -110,6 +118,47 @@ fn attempts_and_the_mark_survive_a_restart(cx: &mut TestAppContext) {
     assert!(days.contains(&TODAY));
 }
 
+/// A store holding `row` and yesterday's solve.
+fn solved_yesterday(row: &ProgressRow) -> Result<SavedProgress, StoreError> {
+    let store = Arc::new(SqliteStore::in_memory()?);
+    store.save_progress(row, Some(TODAY - 1))?;
+    Ok(progress_in(store, TODAY))
+}
+
+#[gpui_kit::test]
+fn a_first_solve_the_day_after_another_is_a_two_day_streak(cx: &mut TestAppContext) {
+    let other = ProgressRow {
+        challenge: "vinyl-vault/crate-digging".to_owned(),
+        mark: Mark::Clean,
+        ..ProgressRow::default()
+    };
+    let saved = solved_yesterday(&other).expect("a store");
+    let (workspace, cx) = with_progress(cx, saved).expect("the sample database opens");
+    check_first_spin(&workspace, cx, SOLUTION);
+    let shown = ("2 of 5 solved".to_owned(), Some("2-day streak".to_owned()));
+    assert_eq!(standing(&workspace, cx), Some(shown));
+}
+
+#[gpui_kit::test]
+fn lifting_an_assisted_mark_to_clean_on_a_new_day_shows_the_streak(cx: &mut TestAppContext) {
+    let hinted = ProgressRow {
+        challenge: first_spin().to_string(),
+        checks: 1,
+        hints: 1,
+        mark: Mark::Hinted,
+        ..ProgressRow::default()
+    };
+    let saved = solved_yesterday(&hinted).expect("a store");
+    let (workspace, cx) = with_progress(cx, saved).expect("the sample database opens");
+    check_first_spin(&workspace, cx, SOLUTION);
+    let assisted = ("1 of 5 solved".to_owned(), None);
+    assert_eq!(standing(&workspace, cx), Some(assisted));
+    act(cx, StartOverClean);
+    check_first_spin(&workspace, cx, SOLUTION);
+    let clean = ("1 of 5 solved".to_owned(), Some("2-day streak".to_owned()));
+    assert_eq!(standing(&workspace, cx), Some(clean));
+}
+
 #[gpui_kit::test]
 fn a_failed_load_starts_empty_and_writes_nothing(cx: &mut TestAppContext) {
     let store = Arc::new(Flaky {
@@ -173,6 +222,23 @@ fn closing_the_window_writes_what_is_still_pending(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn quitting_writes_what_is_still_pending(cx: &mut TestAppContext) {
+    let store = Arc::new(Flaky::default());
+    store.failing_save.store(true, Ordering::SeqCst);
+    let saved = progress_in(store.clone(), TODAY);
+    let (workspace, cx) = with_progress(cx, saved).expect("the sample database opens");
+    check_first_spin(&workspace, cx, SOLUTION);
+    assert!(settle(cx, |_, cx| workspace
+        .read(cx)
+        .progress_problem()
+        .is_some()));
+    store.failing_save.store(false, Ordering::SeqCst);
+    assert_eq!(store.saved(), []);
+    cx.cx.update(App::shutdown);
+    assert_eq!(store.saved().len(), 1);
+}
+
+#[gpui_kit::test]
 fn a_clock_that_fails_saves_the_solve_without_a_day(cx: &mut TestAppContext) {
     let store = Arc::new(Flaky::default());
     let saved = SavedProgress {
@@ -187,31 +253,40 @@ fn a_clock_that_fails_saves_the_solve_without_a_day(cx: &mut TestAppContext) {
     assert_eq!(row(&workspace, cx).mark, Mark::Clean);
 }
 
+/// Starts a check of First spin's solution, and leaves it running.
+fn start_check(workspace: &Entity<Workspace>, cx: &mut VisualTestContext) {
+    open_challenge(workspace, cx, &first_spin());
+    write(workspace, cx, SOLUTION);
+    cx.update(|window, cx| window.dispatch_action(Box::new(CheckAnswer), cx));
+    assert_eq!(state(workspace, cx), CheckState::Checking);
+}
+
 #[gpui_kit::test]
 fn closing_a_tab_stops_its_check_and_counts_nothing(cx: &mut TestAppContext) {
     let (workspace, cx) = open(cx).expect("the sample database opens");
-    open_challenge(&workspace, cx, &first_spin());
-    write(&workspace, cx, SOLUTION);
-    cx.simulate_keystrokes("cmd-shift-enter");
+    start_check(&workspace, cx);
     let stop = cx.update(|_, cx| {
         let tab = workspace.read(cx).active_tab().read(cx);
         tab.check_stop().clone()
     });
-    cx.simulate_keystrokes("cmd-w");
+    assert!(!stop.is_stopped());
+    cx.update(|window, cx| window.dispatch_action(Box::new(CloseTab), cx));
     assert!(stop.is_stopped());
+    assert!(settle(cx, |_, _| true));
+    assert_eq!(row(&workspace, cx).checks, 0);
 }
 
 #[gpui_kit::test]
 fn a_check_result_for_a_closed_tab_is_dropped(cx: &mut TestAppContext) {
     let (workspace, cx) = open(cx).expect("the sample database opens");
-    open_challenge(&workspace, cx, &first_spin());
-    cx.update(|window, cx| {
-        let editor = workspace.read(cx).editor(cx);
-        editor.update(cx, |state, cx| state.set_value(SOLUTION, window, cx));
-        window.dispatch_action(Box::new(quarry::shell::actions::CheckAnswer), cx);
-        window.dispatch_action(Box::new(quarry::shell::actions::CloseTab), cx);
-    });
+    start_check(&workspace, cx);
+    let tab = cx.update(|_, cx| workspace.read(cx).tabs().active_id());
+    cx.update(|window, cx| window.dispatch_action(Box::new(CloseTab), cx));
     assert!(settle(cx, |_, _| true));
+    cx.update(|_, cx| {
+        let tabs = workspace.read(cx).tabs().tabs();
+        assert!(tabs.iter().all(|open| open.id != tab));
+    });
     assert_eq!(row(&workspace, cx).checks, 0);
 }
 
@@ -275,4 +350,64 @@ fn saves_are_written_in_order_and_a_failed_one_is_kept() {
     let checks: Vec<u32> = store.saved().iter().map(|(row, _)| row.checks).collect();
     assert_eq!(checks, [1, 2]);
     assert_eq!((queue.flush(), store.saved().len()), (Ok(()), 2));
+}
+
+/// A store whose saves say they have begun, then wait to be released.
+struct Blocking {
+    begun: Sender<()>,
+    release: Mutex<Receiver<()>>,
+}
+
+impl Blocking {
+    /// The store, what hears each save begin, and what releases it.
+    fn new() -> (Self, Receiver<()>, Sender<()>) {
+        let (begun, heard) = channel();
+        let (releaser, release) = channel();
+        let release = Mutex::new(release);
+        (Self { begun, release }, heard, releaser)
+    }
+}
+
+impl ProgressStore for Blocking {
+    fn load_progress(&self) -> Result<Progress, StoreError> {
+        Ok(Progress::default())
+    }
+
+    fn save_progress(&self, _: &ProgressRow, _: Option<i64>) -> Result<(), StoreError> {
+        let _ = self.begun.send(());
+        let release = self.release.lock().unwrap_or_else(PoisonError::into_inner);
+        let released = release.recv_timeout(PATIENCE);
+        released.map_err(|error| StoreError::Sql(error.to_string()))
+    }
+
+    fn save_hint_policy(&self, _: i64) -> Result<(), StoreError> {
+        Ok(())
+    }
+}
+
+/// How long a flush that should wait is watched.
+const WATCH: Duration = Duration::from_millis(200);
+
+/// Flushes `queue` on a thread of its own; its outcome arrives on `done`.
+fn flush_on_a_thread(queue: &Arc<SaveQueue>, done: &Sender<Result<(), StoreError>>) {
+    let (queue, done) = (Arc::clone(queue), done.clone());
+    thread::spawn(move || done.send(queue.flush()));
+}
+
+#[test]
+fn a_flush_waits_for_the_write_in_flight() {
+    let (store, begun, release) = Blocking::new();
+    let queue = Arc::new(SaveQueue::new(Arc::new(store)));
+    let (done, outcomes) = channel();
+    queue.push(attempts(1));
+    flush_on_a_thread(&queue, &done);
+    assert_eq!(begun.recv_timeout(PATIENCE), Ok(()));
+    flush_on_a_thread(&queue, &done);
+    assert_eq!(outcomes.recv_timeout(WATCH), Err(RecvTimeoutError::Timeout));
+    assert!(begun.try_recv().is_err(), "the save was written twice");
+    assert_eq!(release.send(()), Ok(()));
+    for _ in 0..2 {
+        assert_eq!(outcomes.recv_timeout(PATIENCE), Ok(Ok(())));
+    }
+    assert!(begun.try_recv().is_err(), "the save was written twice");
 }

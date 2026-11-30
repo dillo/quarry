@@ -3,8 +3,11 @@
 use std::{sync::Arc, time::Duration};
 
 use gpui_kit::{
-    App, AppContext, Entity, TestAppContext, VisualTestContext, Window, base::Root,
-    test::TestWindowExt,
+    App, AppContext, Bounds, ClipboardItem, ElementId, Entity, Pixels, TestAppContext,
+    VisualTestContext, Window,
+    base::{Root, TextSelection},
+    point, px,
+    test::{ElementSnapshot, TestEventExt, TestWindowExt},
 };
 use quarry::{
     model::statements::Phase,
@@ -23,8 +26,8 @@ use quarry_store::{
 };
 use quarry_ui_kit::{Aurora, Preference};
 
-/// How long a test waits for the session thread before giving up.
-const PATIENCE: Duration = Duration::from_secs(10);
+/// How long a test waits for another thread before giving up.
+pub const PATIENCE: Duration = Duration::from_secs(10);
 
 /// The day tests run on, unless they choose another.
 pub const TODAY: i64 = 20_785;
@@ -176,6 +179,44 @@ pub fn drawn(cx: &mut VisualTestContext, id: impl Into<gpui_kit::ElementId>) -> 
     cx.update(|window, cx| {
         window.draw(cx).clear(cx);
         window.try_find(id).is_some()
+    })
+}
+
+/// What [`drag_and_copy`] puts on the clipboard before it copies.
+pub const SENTINEL: &str = "nothing was copied";
+
+/// Where the element `id` is drawn, if it is all in view.
+pub fn in_view(cx: &mut VisualTestContext, id: impl Into<ElementId>) -> Option<Bounds<Pixels>> {
+    let id = id.into();
+    cx.update(|window, cx| {
+        window.draw(cx).clear(cx);
+        let found = window.try_find(id).filter(ElementSnapshot::visible);
+        let bounds = found?.bounds();
+        (bounds.bottom() <= window.viewport_size().height).then_some(bounds)
+    })
+}
+
+/// Puts [`SENTINEL`] on the clipboard, drags across `area`, presses ⌘C and
+/// returns what the clipboard holds.
+pub fn drag_and_copy(cx: &mut VisualTestContext, area: Bounds<Pixels>) -> Option<String> {
+    cx.write_to_clipboard(ClipboardItem::new_string(SENTINEL.to_owned()));
+    let area = area.inset(px(1.));
+    cx.update(|window, cx| window.drag(area.origin, area.bottom_right(), cx));
+    cx.simulate_keystrokes("cmd-c");
+    cx.read_from_clipboard().and_then(|item| item.text())
+}
+
+/// Whether any text along `area`'s left side can be selected.
+pub fn is_selectable(cx: &mut VisualTestContext, area: Bounds<Pixels>) -> bool {
+    cx.update(|window, cx| {
+        let mut at = point(area.left() + px(14.), area.top());
+        let mut found = false;
+        while at.y < area.bottom() && !found {
+            window.pointer_move(at, None, cx);
+            found = TextSelection::is_selectable_at(at, window, cx);
+            at.y += px(6.);
+        }
+        found
     })
 }
 

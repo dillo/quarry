@@ -32,7 +32,10 @@ use quarry_store::{
 use super::{
     challenges::open_challenge,
     check::check_first_spin,
-    support::{TODAY, drawn, install, open, open_saved, progress_in, settle, write},
+    support::{
+        SENTINEL, TODAY, drag_and_copy, drawn, in_view, install, is_selectable, open, open_saved,
+        progress_in, settle, write,
+    },
 };
 
 const SOLUTION: &str = "SELECT title, year FROM albums;";
@@ -329,13 +332,8 @@ fn the_revealed_solution_cant_be_selected_or_copied(cx: &mut TestAppContext) {
     open_dialog(&workspace, cx);
     cx.update(|window, cx| window.click(REVEAL_CONFIRM, cx));
     assert!(closed(cx));
-    assert!(drawn(cx, inspector::SOLUTION));
-    cx.update(|window, cx| window.click(inspector::SOLUTION, cx));
-    cx.simulate_keystrokes("cmd-a cmd-c");
-    let copied = cx
-        .update(|_, cx| cx.read_from_clipboard())
-        .and_then(|item| item.text())
-        .unwrap_or_default();
-    assert!(!copied.contains("title, year"), "copied {copied:?}");
+    let area = in_view(cx, inspector::SOLUTION).expect("the solution is in view");
+    assert!(!is_selectable(cx, area));
+    assert_eq!(drag_and_copy(cx, area).as_deref(), Some(SENTINEL));
     assert_eq!(text(&workspace, cx), SKELETON);
 }

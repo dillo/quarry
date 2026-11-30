@@ -3,7 +3,15 @@
 
 use std::sync::Arc;
 
-use gpui_kit::{Action, Entity, TestAppContext, VisualTestContext, test::TestWindowExt};
+use gpui_kit::{
+    Action, AppContext, Context, Entity, FocusHandle, InteractiveElement, IntoElement, OwnedMenu,
+    OwnedMenuItem, ParentElement, Render, TestAppContext, TestSupportExt, VisualTestContext,
+    Window,
+    base::{Root, SelectableText},
+    component::WindowExt,
+    div,
+    test::TestWindowExt,
+};
 use quarry::{
     model::hints::{ALL_OPEN, Hints, Next, OFF},
     shell::actions::{HintsAlways, HintsOff, HintsProgressive, ShowNextHint},
@@ -23,7 +31,10 @@ use quarry_store::{
 use super::{
     challenges::open_challenge,
     check::check_first_spin,
-    support::{TODAY, drawn, install, open, open_saved, progress_in, settle},
+    support::{
+        SENTINEL, TODAY, drag_and_copy, drawn, in_view, install, is_selectable, open, open_saved,
+        progress_in, settle,
+    },
 };
 
 const WRONG: &str = "SELECT title FROM albums";
@@ -195,22 +206,120 @@ fn the_policy_and_open_hints_survive_a_restart(cx: &mut TestAppContext) {
     assert_eq!(row(&reopened, cx).hints, 1);
 }
 
+/// Text that can be selected, to show that dragging and copying work. Like
+/// the workspace, it takes the focus when clicked, so ⌘C reaches the root.
+struct Selectable(FocusHandle);
+
+impl Render for Selectable {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .id("selectable")
+            .track_focus(&self.0)
+            .child(SelectableText::new("text", "Selectable text"))
+            .test_support()
+    }
+}
+
+#[gpui_kit::test]
+fn dragging_and_copying_take_text_that_can_be_selected(cx: &mut TestAppContext) {
+    install(cx);
+    let window = cx
+        .add_window(|window, cx| Root::new(cx.new(|cx| Selectable(cx.focus_handle())), window, cx));
+    let cx = VisualTestContext::from_window(window.into(), cx).into_mut();
+    let area = in_view(cx, "selectable").expect("the text is in view");
+    assert!(is_selectable(cx, area));
+    let copied = drag_and_copy(cx, area).expect("a clipboard");
+    assert!(
+        !copied.is_empty() && "Selectable text".contains(&copied),
+        "copied {copied:?}"
+    );
+}
+
+#[gpui_kit::test]
+fn dragging_and_copying_take_the_editors_text(cx: &mut TestAppContext) {
+    let (workspace, cx) = open(cx).expect("the sample database opens");
+    open_challenge(&workspace, cx, &first_spin());
+    assert!(drawn(cx, inspector::HINTS));
+    let editor = cx.update(|_, cx| workspace.read(cx).editor(cx).read(cx).input_bounds());
+    let copied = drag_and_copy(cx, editor).expect("a clipboard");
+    assert!(
+        !copied.is_empty() && text(&workspace, cx).contains(&copied),
+        "copied {copied:?}"
+    );
+}
+
 #[gpui_kit::test]
 fn hint_text_cant_be_selected_or_copied(cx: &mut TestAppContext) {
     let (workspace, cx) = open(cx).expect("the sample database opens");
     open_challenge(&workspace, cx, &first_spin());
     act(cx, HintsAlways);
-    act(cx, ShowNextHint);
-    let before = cx.update(|_, cx| workspace.read(cx).editor(cx).read(cx).value().to_string());
-    assert!(drawn(cx, inspector::HINTS));
-    cx.update(|window, cx| window.click(inspector::HINTS, cx));
-    cx.simulate_keystrokes("cmd-a cmd-c");
-    let hint = section(&workspace, cx).expect("a section").open.remove(0);
-    let copied = cx
-        .update(|_, cx| cx.read_from_clipboard())
-        .and_then(|item| item.text())
-        .unwrap_or_default();
-    assert!(!copied.contains(&hint), "copied {copied:?}");
-    let after = cx.update(|_, cx| workspace.read(cx).editor(cx).read(cx).value().to_string());
-    assert_eq!(after, before);
+    for _ in 0..3 {
+        act(cx, ShowNextHint);
+    }
+    let before = text(&workspace, cx);
+    let area = in_view(cx, inspector::HINTS).expect("the hints are in view");
+    assert!(!is_selectable(cx, area));
+    assert_eq!(drag_and_copy(cx, area).as_deref(), Some(SENTINEL));
+    assert_eq!(text(&workspace, cx), before);
+}
+
+/// The names of the checked items in `menus` and their submenus.
+fn checked(menus: &[OwnedMenu]) -> Vec<String> {
+    let items = menus.iter().flat_map(|menu| &menu.items);
+    items
+        .flat_map(|item| match item {
+            OwnedMenuItem::Action { name, checked, .. } if *checked => vec![name.clone()],
+            OwnedMenuItem::Submenu(menu) => checked(std::slice::from_ref(menu)),
+            _ => Vec::new(),
+        })
+        .collect()
+}
+
+/// The checked items in the menu bar.
+fn checked_items(cx: &mut VisualTestContext) -> Vec<String> {
+    let menus = cx.update(|_, cx| cx.get_menus());
+    menus.map(|menus| checked(&menus)).unwrap_or_default()
+}
+
+/// Picks the command `label` from the palette.
+fn pick(cx: &mut VisualTestContext, label: &str) {
+    cx.simulate_keystrokes("cmd-k");
+    cx.run_until_parked();
+    cx.simulate_input(label);
+    cx.run_until_parked();
+    cx.simulate_keystrokes("enter");
+    assert!(settle(cx, |window, cx| !window.has_active_dialog(cx)));
+}
+
+#[gpui_kit::test]
+fn each_policy_picked_from_the_palette_is_chosen_and_checked(cx: &mut TestAppContext) {
+    let (workspace, cx) = open(cx).expect("the sample database opens");
+    for (label, id, item) in [
+        ("Hints: Always Available", "always", "Always Available"),
+        ("Hints: Off", "off", "Off"),
+        ("Hints: Progressive", "progressive", "Progressive"),
+    ] {
+        pick(cx, label);
+        assert_eq!(policy(&workspace, cx), id);
+        assert_eq!(checked_items(cx), [item]);
+    }
+}
+
+#[gpui_kit::test]
+fn a_saved_policy_is_checked_after_a_restart(cx: &mut TestAppContext) {
+    install(cx);
+    for (number, id, item) in [(1, "always", "Always Available"), (2, "off", "Off")] {
+        let store = Arc::new(SqliteStore::in_memory().expect("a store"));
+        assert_eq!(store.save_hint_policy(number), Ok(()));
+        let tabs = SavedTabs {
+            store: Arc::new(Forgetful),
+            problem: None,
+        };
+        let progress = progress_in(store, TODAY);
+        let saved = Saved { tabs, progress };
+        let (workspace, cx) =
+            open_saved(cx, saved, Tracks::embedded()).expect("the sample database opens");
+        assert_eq!(policy(&workspace, cx), id);
+        assert_eq!(checked_items(cx), [item]);
+    }
 }
