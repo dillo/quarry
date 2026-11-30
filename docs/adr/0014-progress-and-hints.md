@@ -4,7 +4,7 @@
 - **Date:** 2026-11-30
 
 ## Context
-Phase 2C (`docs/superpowers/specs/2026-11-28-phase-2c-progress-hints-design.md`) keeps progress across restarts and adds the three-tier hints of the parent spec's §5.5. It replaces 2B's session-only attempts (ADR 0013). Help must be asked for, stay out of the editor, and leave an honest mark on the solve without ever lowering one already earned.
+Phase 2C (`docs/superpowers/specs/2026-11-28-phase-2c-progress-hints-design.md`) keeps progress across restarts and adds the three-tier hints of the parent spec's §5.5. It replaces 2B's session-only attempts (ADR 0013), and amends ADR 0013 on where the row diff and Reveal expected result go: slice 2C2, not 2C. Help must be asked for, stay out of the editor, and leave an honest mark on the solve without ever lowering one already earned.
 
 ## Decision
 - **Progress has its own store trait and tables.** `ProgressStore` sits beside `DraftStore` in schema v4: `progress`, a row per challenge, and `solve_days`, a row per counted day. One transaction writes a row and its day. The hint policy is a number in `state`, saved on its own so that saving drafts never overwrites it. A row with a value out of range is clamped on load.

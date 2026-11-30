@@ -226,7 +226,7 @@ Each rule returns a structured `CheckFailure` that the UI turns into plain langu
 - **Default policy:** hint 1 unlocks after 2 wrong checks, then one more hint per additional wrong check. **Reveal solution** appears only after all three hints are open, and asks for confirmation.
 - **Settings › Hints:** Progressive (default), Always available or Off.
 - **Progress:** solving with hints still counts as solved and keeps the streak going. Hint use is marked with an amber dot, and a revealed solution with an outlined segment. Track cards offer "Re-solve N assisted challenges clean."
-- Phase 2C builds the hints, the policies, Reveal solution and the marks (ADR 0014). Until there is a Settings screen, commands choose the policy. Start over clean is a button in the brief; the track cards come with Home in 2D.
+- Phase 2C builds the hints, the policies, Reveal solution and the marks (ADR 0014). Until there is a Settings screen, commands choose the policy. Start over clean is a button in the brief and a command; the track cards come with Home in 2D.
 
 ### 5.6 MVP content (about 36 challenges)
 
