@@ -1,16 +1,17 @@
 //! The brief's data: each challenge's expected result, worked out in the
-//! background, and this session's attempts.
+//! background, and the attempts.
 
 use std::sync::Arc;
 
 use gpui_kit::{Entity, TestAppContext, VisualTestContext, test::TestWindowExt};
 use quarry::{
-    model::{attempts::Tally, brief::Expected},
+    model::brief::Expected,
     views::{inspector, workspace::Workspace},
 };
 use quarry_challenges::{catalog::ChallengeId, check::Expectation};
 use quarry_store::{
     drafts::{DraftStore, Drafts, Forgetful},
+    progress::{Mark, ProgressRow},
     sqlite::SqliteStore,
 };
 
@@ -35,8 +36,8 @@ fn expected(
     cx.update(|_, cx| known(cx))
 }
 
-fn tally(workspace: &Entity<Workspace>, cx: &mut VisualTestContext) -> Tally {
-    cx.update(|_, cx| workspace.read(cx).attempts().of(&first_spin()))
+fn progress(workspace: &Entity<Workspace>, cx: &mut VisualTestContext) -> ProgressRow {
+    cx.update(|_, cx| workspace.read(cx).progress().of(&first_spin()))
 }
 
 #[gpui_kit::test]
@@ -66,16 +67,19 @@ fn a_broken_solution_leaves_the_expectation_unavailable(cx: &mut TestAppContext)
 #[gpui_kit::test]
 fn verdicts_count_as_attempts_and_errors_dont(cx: &mut TestAppContext) {
     let (workspace, cx) = open(cx).expect("the sample database opens");
-    assert_eq!(tally(&workspace, cx), Tally::default());
+    assert_eq!(progress(&workspace, cx).checks, 0);
     check_first_spin(&workspace, cx, "SELECT nope FROM albums");
-    assert_eq!(tally(&workspace, cx), Tally::default());
+    assert_eq!(progress(&workspace, cx).checks, 0);
     check_first_spin(&workspace, cx, "SELECT title FROM albums");
     check_first_spin(&workspace, cx, "SELECT title, year FROM albums");
     assert_eq!(
-        tally(&workspace, cx),
-        Tally {
+        progress(&workspace, cx),
+        ProgressRow {
+            challenge: first_spin().to_string(),
             checks: 2,
-            solved: true
+            wrong: 1,
+            mark: Mark::Clean,
+            ..ProgressRow::default()
         }
     );
 }
@@ -192,4 +196,17 @@ fn next_does_nothing_in_a_plain_tab(cx: &mut TestAppContext) {
     cx.simulate_keystrokes("cmd-alt-] cmd-alt-[");
     assert_eq!(active(&workspace, cx), None);
     assert_eq!(tab_count(&workspace, cx), 1);
+}
+
+#[gpui_kit::test]
+fn the_brief_shows_the_tracks_segments(cx: &mut TestAppContext) {
+    let (workspace, cx) = open(cx).expect("the sample database opens");
+    check_first_spin(&workspace, cx, "SELECT title, year FROM albums");
+    let standing = cx
+        .update(|_, cx| workspace.read(cx).active_brief())
+        .expect("a brief")
+        .standing;
+    assert_eq!((standing.current, standing.segments.len()), (0, 5));
+    assert_eq!(standing.segments[0].tooltip, "First spin: solved");
+    assert!(drawn(cx, inspector::SEGMENTS));
 }

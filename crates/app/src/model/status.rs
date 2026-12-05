@@ -93,16 +93,60 @@ fn rows_text(statement: &StatementOutput, total: u64) -> String {
     }
 }
 
+/// The warning that something isn't being saved.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SaveWarning {
+    /// What isn't being saved.
+    pub text: &'static str,
+    /// Why not.
+    pub reason: String,
+}
+
+/// The warning for why `drafts` and `progress` aren't being saved, if
+/// either isn't. When neither is, the drafts' reason stands for both.
+pub fn save_warning(drafts: Option<&str>, progress: Option<&str>) -> Option<SaveWarning> {
+    let text = match (drafts, progress) {
+        (Some(_), Some(_)) => "Drafts and progress aren't being saved",
+        (Some(_), None) => "Drafts aren't being saved",
+        (None, _) => "Progress isn't being saved",
+    };
+    drafts.or(progress).map(|reason| SaveWarning {
+        text,
+        reason: reason.to_owned(),
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use std::time::{Duration, Instant};
 
     use quarry_engine::{error::EngineError, result::Summary, session::RunEvent, value::Value};
 
-    use super::{Failure, failure, run_summary};
+    use super::{Failure, failure, run_summary, save_warning};
     use crate::model::statements::RunOutput;
 
     const MS: Duration = Duration::from_millis(3);
+
+    #[test]
+    fn the_save_warning_says_what_isnt_saved_and_why() {
+        let warning = |drafts, progress| {
+            save_warning(drafts, progress).map(|warning| (warning.text, warning.reason))
+        };
+        let full = |text, reason: &str| Some((text, reason.to_owned()));
+        assert_eq!(warning(None, None), None);
+        assert_eq!(
+            warning(Some("d"), None),
+            full("Drafts aren't being saved", "d")
+        );
+        assert_eq!(
+            warning(None, Some("p")),
+            full("Progress isn't being saved", "p")
+        );
+        assert_eq!(
+            warning(Some("d"), Some("p")),
+            full("Drafts and progress aren't being saved", "d")
+        );
+    }
 
     fn started(index: usize) -> RunEvent {
         RunEvent::Started { index, range: 0..1 }

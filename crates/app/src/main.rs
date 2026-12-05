@@ -14,7 +14,7 @@ fn main() {
             let started = Aurora::install(Preference::Dark, cx)
                 .map_err(|error| error.to_string())
                 .and_then(|()| {
-                    let saved = store::saved_tabs(store::default_path().as_deref());
+                    let saved = store::saved(store::default_path().as_deref());
                     window::open_main(saved, cx).map_err(|error| error.to_string())
                 });
             if let Err(error) = started {

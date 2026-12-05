@@ -1,16 +1,18 @@
 //! The `SQLite` file behind every store trait.
 
 use std::{
+    collections::BTreeSet,
     path::Path,
     sync::{Mutex, MutexGuard, PoisonError},
 };
 
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::{Connection, OptionalExtension, Row, params};
 
 use crate::{
     drafts::{Draft, DraftStore, Drafts},
     error::StoreError,
     migrations,
+    progress::{MAX_HINTS, Mark, Progress, ProgressRow, ProgressStore},
 };
 
 /// Quarry's local database: one file, migrated on open.
@@ -176,5 +178,112 @@ impl DraftStore for SqliteStore {
         )?;
         transaction.commit()?;
         Ok(())
+    }
+}
+
+/// Every challenge's progress, by id.
+fn load_rows(connection: &Connection) -> Result<Vec<ProgressRow>, StoreError> {
+    let mut statement = connection.prepare(
+        "SELECT challenge, checks, wrong, hints, revealed, mark FROM progress ORDER BY challenge",
+    )?;
+    let rows = statement.query_map([], progress_row)?;
+    let rows = rows.collect::<Result<Vec<_>, _>>()?;
+    Ok(rows.into_iter().flatten().collect())
+}
+
+/// One row of `progress`, with any number out of range clamped and any
+/// value that isn't an integer read as 0; none if its challenge isn't text.
+fn progress_row(row: &Row<'_>) -> Result<Option<ProgressRow>, rusqlite::Error> {
+    let Ok(challenge) = row.get_ref(0)?.as_str() else {
+        return Ok(None);
+    };
+    Ok(Some(ProgressRow {
+        challenge: challenge.to_owned(),
+        checks: counter(number(row, 1)?),
+        wrong: counter(number(row, 2)?),
+        hints: hints(number(row, 3)?),
+        revealed: number(row, 4)? != 0,
+        mark: Mark::from_code(number(row, 5)?),
+    }))
+}
+
+/// Column `index` of `row`, or 0 if it isn't an integer.
+fn number(row: &Row<'_>, index: usize) -> Result<i64, rusqlite::Error> {
+    Ok(row.get_ref(index)?.as_i64().unwrap_or(0))
+}
+
+/// A stored count, clamped into range.
+fn counter(value: i64) -> u32 {
+    u32::try_from(value.max(0)).unwrap_or(u32::MAX)
+}
+
+/// A stored number of open hints, clamped into range.
+fn hints(value: i64) -> u8 {
+    u8::try_from(value.max(0)).map_or(MAX_HINTS, |n| n.min(MAX_HINTS))
+}
+
+/// The chosen hint policy's number; one that isn't an integer reads as none.
+fn load_hint_policy(connection: &Connection) -> Result<Option<i64>, StoreError> {
+    let value = connection
+        .query_row(
+            "SELECT value FROM state WHERE key = 'hint_policy'",
+            [],
+            |row| Ok(row.get_ref(0)?.as_i64().ok()),
+        )
+        .optional()?;
+    Ok(value.flatten())
+}
+
+/// The days that count towards the streak.
+fn load_days(connection: &Connection) -> Result<BTreeSet<i64>, StoreError> {
+    let mut statement = connection.prepare("SELECT day FROM solve_days")?;
+    let days = statement.query_map([], |row| row.get(0))?;
+    Ok(days.collect::<Result<BTreeSet<_>, _>>()?)
+}
+
+/// Replaces `row`'s challenge's progress, keeping the better of the stored
+/// mark and `row`'s, so another process's save never lowers it.
+fn save_row(connection: &Connection, row: &ProgressRow) -> Result<(), StoreError> {
+    connection.execute(
+        "INSERT INTO progress (challenge, checks, wrong, hints, revealed, mark)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+         ON CONFLICT (challenge) DO UPDATE SET checks = excluded.checks,
+             wrong = excluded.wrong, hints = excluded.hints,
+             revealed = excluded.revealed, mark = max(mark, excluded.mark)",
+        params![
+            row.challenge,
+            row.checks,
+            row.wrong,
+            row.hints,
+            row.revealed,
+            row.mark.code()
+        ],
+    )?;
+    Ok(())
+}
+
+impl ProgressStore for SqliteStore {
+    fn load_progress(&self) -> Result<Progress, StoreError> {
+        let connection = self.connection();
+        Ok(Progress {
+            rows: load_rows(&connection)?,
+            days: load_days(&connection)?,
+            hint_policy: load_hint_policy(&connection)?,
+        })
+    }
+
+    fn save_progress(&self, row: &ProgressRow, solved_on: Option<i64>) -> Result<(), StoreError> {
+        let mut connection = self.connection();
+        let transaction = connection.transaction()?;
+        save_row(&transaction, row)?;
+        if let Some(day) = solved_on {
+            transaction.execute("INSERT OR IGNORE INTO solve_days (day) VALUES (?1)", [day])?;
+        }
+        transaction.commit()?;
+        Ok(())
+    }
+
+    fn save_hint_policy(&self, policy: i64) -> Result<(), StoreError> {
+        save_state(&self.connection(), "hint_policy", policy)
     }
 }

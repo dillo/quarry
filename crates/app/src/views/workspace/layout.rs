@@ -3,8 +3,8 @@
 use std::time::Instant;
 
 use gpui_kit::{
-    AnyElement, BoxShadow, Context, InteractiveElement, IntoElement, ParentElement, Render,
-    SharedString, StatefulInteractiveElement, Styled, TestSupportExt, Window,
+    AnyElement, BoxShadow, Context, Div, InteractiveElement, IntoElement, ParentElement, Render,
+    SharedString, Stateful, StatefulInteractiveElement, Styled, TestSupportExt, Window,
     component::tooltip::Tooltip, div, point, prelude::FluentBuilder, px,
 };
 use quarry_ui_kit::{
@@ -18,7 +18,10 @@ use quarry_ui_kit::{
 
 use super::{INSPECTOR_WIDTH, SIDEBAR_WIDTH, Workspace};
 use crate::{
-    model::{format, status},
+    model::{
+        format,
+        status::{self, SaveWarning},
+    },
     shell::actions::WORKSPACE,
 };
 
@@ -34,9 +37,6 @@ impl Render for Workspace {
             .on_action(cx.listener(Self::run_statement))
             .on_action(cx.listener(Self::run_all))
             .on_action(cx.listener(Self::explain))
-            .on_action(cx.listener(Self::check_answer))
-            .on_action(cx.listener(Self::previous_challenge))
-            .on_action(cx.listener(Self::next_challenge))
             .on_action(cx.listener(Self::cancel))
             .on_action(cx.listener(Self::new_tab))
             .on_action(cx.listener(Self::close_tab))
@@ -51,6 +51,7 @@ impl Render for Workspace {
             .on_action(cx.listener(Self::copy_csv))
             .on_action(cx.listener(Self::copy_json))
             .on_action(cx.listener(Self::open_palette))
+            .map(|root| Self::challenge_actions(root, cx))
             .size_full()
             .relative()
             .flex()
@@ -86,14 +87,27 @@ const GLOW_BLUR: f32 = 64.0;
 const GLOW_STRENGTH: f32 = 0.6;
 
 impl Workspace {
-    /// The pulse still running at `now`. While it or the theme's
-    /// cross-fade runs, the window keeps drawing frames.
-    fn animate(&self, now: Instant, window: &mut Window, cx: &Context<Self>) -> Option<Pulse> {
-        let pulsing = self.pulse.filter(|pulse| !pulse.is_done(now));
-        if Aurora::is_transitioning(cx) || pulsing.is_some() {
+    /// `root`, handling the challenge commands.
+    fn challenge_actions(root: Stateful<Div>, cx: &Context<Self>) -> Stateful<Div> {
+        root.on_action(cx.listener(Self::check_answer))
+            .on_action(cx.listener(Self::previous_challenge))
+            .on_action(cx.listener(Self::next_challenge))
+            .on_action(cx.listener(Self::show_next_hint))
+            .on_action(cx.listener(Self::reveal_solution))
+            .on_action(cx.listener(Self::start_over_clean))
+            .on_action(cx.listener(Self::hints_progressive))
+            .on_action(cx.listener(Self::hints_always))
+            .on_action(cx.listener(Self::hints_off))
+    }
+
+    /// The pulse still running at `now`; a finished one is cleared. While
+    /// it or the theme's cross-fade runs, the window keeps drawing frames.
+    fn animate(&mut self, now: Instant, window: &mut Window, cx: &Context<Self>) -> Option<Pulse> {
+        self.pulse = self.pulse.filter(|pulse| !pulse.is_done(now));
+        if Aurora::is_transitioning(cx) || self.pulse.is_some() {
             window.request_animation_frame();
         }
-        pulsing
+        self.pulse
     }
 
     fn sidebar(&self, cx: &Context<Self>) -> AnyElement {
@@ -162,8 +176,9 @@ impl Workspace {
         let cursor = tab.editor().read(cx).cursor_position();
         let place = format::position(cursor.line, cursor.character);
         let mut bar = StatusBar::new().left(format!("● {}", self.database()));
-        if let Some(problem) = self.drafts_problem() {
-            bar = bar.left(drafts_warning(problem));
+        let (drafts, progress) = (self.drafts_problem(), self.progress_problem());
+        if let Some(warning) = status::save_warning(drafts, progress) {
+            bar = bar.left(save_warning(&warning));
         }
         if let Some(note) = self.note() {
             bar = bar.left(copy_note(note));
@@ -175,12 +190,13 @@ impl Workspace {
     }
 }
 
-/// The quiet warning that drafts aren't being saved, with the reason on hover.
-fn drafts_warning(problem: &str) -> AnyElement {
-    let reason = SharedString::from(problem.to_owned());
+/// The quiet warning that something isn't being saved, with the reason on
+/// hover.
+fn save_warning(warning: &SaveWarning) -> AnyElement {
+    let reason = SharedString::from(warning.reason.clone());
     div()
         .id("drafts-warning")
-        .child("Drafts aren't being saved")
+        .child(warning.text)
         .tooltip(move |window, cx| Tooltip::new(reason.clone()).build(window, cx))
         .test_support()
         .into_any_element()

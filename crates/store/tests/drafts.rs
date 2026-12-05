@@ -96,7 +96,7 @@ fn leaves_a_newer_file_untouched() {
         error,
         Some(StoreError::TooNew {
             found: 5,
-            supported: 3
+            supported: 4
         })
     );
     assert_eq!(std::fs::read(&path).unwrap(), before);

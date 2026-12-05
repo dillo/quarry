@@ -7,7 +7,10 @@ use quarry::{
     views::{palette::dialog::PaletteGroup, workspace::Workspace},
 };
 
-use super::support::{drawn, open, phase, settle};
+use super::{
+    check::check_first_spin,
+    support::{drawn, open, phase, settle},
+};
 
 /// Whether the editor of the active tab has focus.
 fn editor_focused(workspace: &Entity<Workspace>, cx: &mut VisualTestContext) -> bool {
@@ -233,4 +236,25 @@ fn picking_a_challenge_opens_it(cx: &mut TestAppContext) {
     });
     assert_eq!(opened.as_deref(), Some("vinyl-vault/crate-digging"));
     assert!(editor_focused(&workspace, cx));
+}
+
+#[gpui_kit::test]
+fn a_solved_challenge_is_marked_in_its_row(cx: &mut TestAppContext) {
+    let (workspace, cx) = open(cx).expect("the sample database opens");
+    check_first_spin(&workspace, cx, "SELECT title, year FROM albums");
+    search(cx, "");
+    let details = cx.update(|_, cx| {
+        let palette = workspace.read(cx).palette();
+        let groups = palette.map(|p| p.read(cx).groups()).unwrap_or_default();
+        let challenges = groups.into_iter().find(|group| group.title == "Challenges");
+        let items = challenges.map(|group| group.items).unwrap_or_default();
+        items
+            .into_iter()
+            .map(|item| item.detail)
+            .collect::<Vec<_>>()
+    });
+    assert_eq!(
+        details[..2],
+        ["Vinyl Vault · 1 of 5 · solved", "Vinyl Vault · 2 of 5"]
+    );
 }

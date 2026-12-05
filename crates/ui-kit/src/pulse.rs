@@ -76,4 +76,9 @@ mod tests {
         assert!(instant.is_done(start));
         assert!(instant.opacity(start).abs() < 1e-6);
     }
+
+    #[test]
+    fn the_pulse_on_a_solve_lasts_600_ms() {
+        assert_eq!(crate::tokens::motion::PULSE, Duration::from_millis(600));
+    }
 }
