@@ -76,8 +76,8 @@ CREATE TABLE solve_days (day INTEGER PRIMARY KEY);
 - `day` is the local calendar day as a count of days since 1970-01-01.
 - `ProgressStore` is a trait, separate from `DraftStore`:
   - `load() -> Result<Progress, StoreError>`;
-  - `save(&ProgressRow, solved_on: Option<i64>) -> Result<(), StoreError>`, which replaces the row and adds the day in one transaction. A day already there is left alone.
-- A row holding a value out of range is clamped into range on load, so one bad row never hides the rest.
+  - `save(&ProgressRow, solved_on: Option<i64>) -> Result<(), StoreError>`, which replaces the row and adds the day in one transaction. The saved mark is the better of the stored one and the row's, so a second Quarry process on the same file can't lower it. A day already there is left alone.
+- A row holding a value out of range is clamped into range on load, a number that isn't an integer reads as 0, and a row whose `challenge` isn't text is skipped, so one bad row never hides the rest. A hint policy that isn't an integer reads as none chosen.
 - `Clock` is a trait with `today() -> Result<i64, StoreError>`. `LocalClock` asks an in-memory SQLite for `unixepoch(date('now', 'localtime')) / 86400`, so it works when the store's file doesn't.
 - `Forgetful` implements `ProgressStore` too.
 - The hint policy's id is saved in `state`, whose values are integers: `hint_policy` holds 0 for `progressive`, 1 for `always` and 2 for `off`. The mapping lives in the app. It is read and written through `ProgressStore::{load_hint_policy, save_hint_policy}`, so saving drafts never overwrites it.
@@ -156,6 +156,7 @@ Under Off, opened hints and a revealed solution are hidden, and come back if the
 
 - It applies the event, stops a running check, returns the Check view to its idle state and replaces the editor's text with the skeleton in one undo step.
 - It asks for no confirmation: ⌘Z restores the text and the mark is kept.
+- ⌘Z doesn't restore the round's hints or reveal, so checking the restored answer earns Clean. This is accepted: the answer is the user's to keep.
 
 ### 4.6 Segments and the solved card
 
@@ -186,13 +187,14 @@ Under Off, opened hints and a revealed solution are hidden, and come back if the
 - **Progress can't be loaded:** the session starts with none, keeps it in memory and writes nothing, so the file is never overwritten. The status bar says so.
 - **A save fails:** progress continues in memory, and the status-bar note about the store applies until a save works.
 - **An unknown hint policy:** Progressive.
-- **A template or solution that fails:** hints still work; the rest is as in 2B.
+- **A template that fails:** no tab opens, as in 2B, so there is nothing to hint.
+- **A solution that fails:** hints still work; the rest is as in 2B.
 
 ## 6. Testing
 
 - **`challenges`:** each policy at every wrong count; each hint state; opened hints after a policy change; `can_reveal`; the registry's fallback; empty hints rejected.
 - **Content:** no hint equals its solution, ignoring case and whitespace.
-- **`store`:** v3 to v4 in place; a newer file refused; rows, days and the policy round-trip; a failed save changes neither the row nor the days; out-of-range values clamped; saving drafts leaves the policy alone; the clock's day.
+- **`store`:** v3 to v4 in place; a newer file refused; rows, days and the policy round-trip; a failed save changes neither the row nor the days; out-of-range values clamped; values that aren't integers read as 0; a save never lowers the mark; saving drafts leaves the policy alone; the clock's day.
 - **Models:** every event; every pair of old and new mark; which solves count; streaks across gaps, yesterday, month ends and future days.
 - **`ui-kit`:** segment states, the contrast of every mark, and `PULSE` at 600 ms.
 - **App (GPUI tests):**
