@@ -151,3 +151,80 @@ fn a_version_three_file_is_upgraded_with_no_progress() {
     assert_eq!(store.load_progress(), Ok(Progress::default()));
     assert_eq!(store.load().unwrap().tabs.len(), 1);
 }
+
+#[test]
+fn a_save_never_lowers_the_stored_mark() {
+    let store = SqliteStore::in_memory().unwrap();
+    store.save_progress(&row("t/a", Mark::Clean), None).unwrap();
+    let later = ProgressRow {
+        checks: 9,
+        ..row("t/a", Mark::Hinted)
+    };
+    store.save_progress(&later, None).unwrap();
+    let kept = ProgressRow {
+        mark: Mark::Clean,
+        ..later
+    };
+    assert_eq!(store.load_progress().unwrap().rows, [kept]);
+}
+
+#[test]
+fn a_save_raises_the_stored_mark() {
+    let store = SqliteStore::in_memory().unwrap();
+    store
+        .save_progress(&row("t/a", Mark::Revealed), None)
+        .unwrap();
+    store.save_progress(&row("t/a", Mark::Clean), None).unwrap();
+    assert_eq!(
+        store.load_progress().unwrap().rows,
+        [row("t/a", Mark::Clean)]
+    );
+}
+
+#[test]
+fn values_that_are_not_integers_read_as_zero() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("quarry.db");
+    let store = SqliteStore::open(&path).unwrap();
+    Connection::open(&path)
+        .unwrap()
+        .execute_batch(
+            "INSERT INTO progress VALUES ('t/a', 'x', 2.5, X'01', 'yes', 'clean'),
+                                         ('t/b', 1, 2, 1, 1, 3);
+             INSERT INTO state VALUES ('hint_policy', 'two');",
+        )
+        .unwrap();
+    let damaged = ProgressRow {
+        challenge: "t/a".to_owned(),
+        ..ProgressRow::default()
+    };
+    let loaded = store.load_progress().unwrap();
+    assert_eq!(loaded.rows, [damaged, row_b()]);
+    assert_eq!(loaded.hint_policy, None);
+}
+
+#[test]
+fn a_row_whose_challenge_is_not_text_is_skipped() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("quarry.db");
+    let store = SqliteStore::open(&path).unwrap();
+    Connection::open(&path)
+        .unwrap()
+        .execute_batch(
+            "INSERT INTO progress VALUES (X'07', 1, 0, 0, 0, 3), (NULL, 1, 0, 0, 0, 3),
+                                         ('t/b', 1, 2, 1, 1, 3);",
+        )
+        .unwrap();
+    assert_eq!(store.load_progress().unwrap().rows, [row_b()]);
+}
+
+fn row_b() -> ProgressRow {
+    ProgressRow {
+        challenge: "t/b".to_owned(),
+        checks: 1,
+        wrong: 2,
+        hints: 1,
+        revealed: true,
+        mark: Mark::Clean,
+    }
+}

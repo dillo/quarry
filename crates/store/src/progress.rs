@@ -81,9 +81,9 @@ pub trait ProgressStore: Send + Sync {
     /// Returns a [`StoreError`] when the store cannot be read.
     fn load_progress(&self) -> Result<Progress, StoreError>;
 
-    /// Replaces `row`'s challenge's progress and, for a solve that counts
-    /// towards the streak, adds the day it was solved on. Saves both or
-    /// neither.
+    /// Replaces `row`'s challenge's progress, keeping the better of the
+    /// stored mark and `row`'s, and, for a solve that counts towards the
+    /// streak, adds the day it was solved on. Saves both or neither.
     ///
     /// # Errors
     /// Returns a [`StoreError`] when the store cannot be written.
