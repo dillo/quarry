@@ -11,6 +11,7 @@ Phase 2 ("Challenges") is split into five slices:
 | **2A** (this spec) | The `challenges` crate core: content format and loader, in-memory sandboxes, the Query kind and the grading pipeline. A thin end-to-end path in the app, plus a first part of Vinyl Vault |
 | 2B | The brief inspector, the feedback card, the aurora pulse, Prev/Next |
 | 2C | Progress and streaks in `store`, progressive hints (`HintPolicy`), Reveal solution |
+| 2C2 | Show row diff and Reveal expected result, with grading keeping the actual rows |
 | 2D | The Mutation kind, the on-disk template with a persistent working copy and "Reset track database", `cargo xtask gen-seed`, the Home screen |
 | 2E | The rest of Vinyl Vault, Orbital Agency, Metro Lines and `content/COVERAGE.md` |
 

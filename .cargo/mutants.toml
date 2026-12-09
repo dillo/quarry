@@ -10,6 +10,10 @@ exclude_globs = [
     "crates/app/src/main.rs",
 ]
 
-# `Forgetful::load` returns `Ok(Drafts::default())`, which is exactly what the
-# `Ok(Default::default())` mutant produces, so that mutant can never be caught.
-exclude_re = ["<impl DraftStore for Forgetful>::load"]
+# `Forgetful`'s loads return `Ok(Drafts::default())` and
+# `Ok(Progress::default())`, which is exactly what the `Ok(Default::default())`
+# mutants produce, so those mutants can never be caught.
+exclude_re = [
+    "<impl DraftStore for Forgetful>::load",
+    "<impl ProgressStore for Forgetful>::load_progress",
+]

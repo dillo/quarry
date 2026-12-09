@@ -86,7 +86,7 @@ concepts = ["NULL handling"]
 solution = "SELECT name FROM artists WHERE country IS NULL;"
 hints = [
     "An unknown country is stored as NULL, which isn't equal to anything, not even NULL.",
-    "Test for NULL with IS NULL, not with =.",
+    "SQL has a special comparison, IS, for values that are missing.",
     "SELECT name FROM artists WHERE country ___ ___;",
 ]
 skeleton = "SELECT name\nFROM artists\nWHERE ___;"

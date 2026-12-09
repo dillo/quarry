@@ -12,6 +12,7 @@ use quarry_ui_kit::{
         badge::{Badge, Tone},
         button::{Button, ButtonVariant},
         segmented::SegmentedControl,
+        segments::{Segment, SegmentMark, Segments},
         sidebar_item::SidebarItem,
         status_bar::StatusBar,
         surface::{glass_panel, sidebar_surface, window_background},
@@ -167,4 +168,48 @@ fn a_segmented_control_without_a_handler_ignores_clicks(cx: &mut TestAppContext)
     assert_eq!(probe.segment.get(), None);
     assert_eq!((probe.clicks.get(), probe.tab_clicks.get()), (0, 0));
     assert_eq!(probe.row_clicks.get(), 0);
+}
+
+/// A row of segments per mark, each named after its place in [`MARKS`].
+struct Rows;
+
+const MARKS: [SegmentMark; 4] = [
+    SegmentMark::Unsolved,
+    SegmentMark::Clean,
+    SegmentMark::Hinted,
+    SegmentMark::Revealed,
+];
+
+impl Render for Rows {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        let row = |(index, mark)| {
+            let segment = |mark| Segment {
+                mark,
+                tooltip: String::new(),
+            };
+            let row = vec![segment(SegmentMark::Clean), segment(mark)];
+            [0, 1].map(|current| {
+                Segments::new(("row", 2 * index + current), row.clone()).current(current)
+            })
+        };
+        div().children(MARKS.into_iter().enumerate().flat_map(row))
+    }
+}
+
+#[gpui_kit::test]
+fn a_row_of_segments_is_as_tall_whatever_the_marks(cx: &mut TestAppContext) {
+    let installed = cx.update(|cx| {
+        gpui_kit::init(cx);
+        Aurora::install(Preference::Dark, cx)
+    });
+    assert_eq!(installed, Ok(()));
+    let (_, cx) = cx.add_window_view(|_, _| Rows);
+    let heights = cx.update(|window, cx| {
+        window.draw(cx).clear(cx);
+        let rows = 0..2 * MARKS.len();
+        rows.map(|row| window.find(("row", row)).bounds().size.height)
+            .collect::<Vec<_>>()
+    });
+    assert_eq!(heights, vec![heights[0]; 2 * MARKS.len()]);
+    assert!(heights[0] > px(0.));
 }

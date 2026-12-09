@@ -9,7 +9,7 @@ use quarry_challenges::{
     run::LIMITS,
 };
 
-use super::format;
+use super::{format, standing::Standing, streak};
 
 /// Where a challenge tab's latest check is.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -74,8 +74,20 @@ pub enum Footer {
     Last,
 }
 
+impl Footer {
+    /// "3 of 5 solved. Next up: <title>", or "3 of 5 solved. Last
+    /// challenge".
+    pub fn text(&self, standing: &Standing) -> String {
+        let next = match self {
+            Self::Next(title) => format!("Next up: {title}"),
+            Self::Last => "Last challenge".to_owned(),
+        };
+        format!("{}. {next}", standing.solved())
+    }
+}
+
 /// What the card needs to know beyond the check: the challenge's title,
-/// which attempt this was, and the next challenge's title.
+/// which attempt this was, what comes next, and the progress made.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Solve {
     /// The challenge's title.
@@ -84,6 +96,10 @@ pub struct Solve {
     pub attempt: u32,
     /// The next challenge's title, if there is one.
     pub next: Option<String>,
+    /// How the challenge's track stands.
+    pub standing: Standing,
+    /// The streak, if this check extended it.
+    pub streak: Option<u32>,
 }
 
 /// A finished check, as the feedback card shows it.
@@ -97,6 +113,10 @@ pub struct Card {
     pub subline: Option<String>,
     /// Each rule's line, for a wrong answer.
     pub lines: Vec<Line>,
+    /// How the track stands, after a solve.
+    pub standing: Option<Standing>,
+    /// "4-day streak", when the solve extended it.
+    pub streak: Option<String>,
     /// What follows a solve.
     pub footer: Option<Footer>,
 }
@@ -108,6 +128,8 @@ impl Card {
             headline: headline.to_owned(),
             subline,
             lines: Vec::new(),
+            standing: None,
+            streak: None,
             footer: None,
         }
     }
@@ -129,6 +151,8 @@ fn solved(solve: &Solve) -> Card {
         &format!("{}: solved", solve.title),
         Some(format!("Attempt {}", solve.attempt)),
     );
+    card.standing = Some(solve.standing.clone());
+    card.streak = solve.streak.map(streak::label);
     card.footer = Some(solve.next.clone().map_or(Footer::Last, Footer::Next));
     card
 }

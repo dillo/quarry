@@ -16,7 +16,8 @@ use super::{
     support::{drawn, open, run, settle, write},
 };
 
-fn state(workspace: &Entity<Workspace>, cx: &mut VisualTestContext) -> CheckState {
+/// Where the active tab's latest check is.
+pub fn state(workspace: &Entity<Workspace>, cx: &mut VisualTestContext) -> CheckState {
     cx.update(|_, cx| {
         workspace
             .read(cx)
@@ -250,4 +251,66 @@ fn reduced_motion_solves_without_a_pulse(cx: &mut TestAppContext) {
     assert!(!pulsed(&workspace, cx));
     let card = card(&workspace, cx).expect("a card");
     assert_eq!(card.headline, "First spin: solved");
+    assert!(!glows(&workspace, cx));
+}
+
+/// The active tab's card's "N of M solved" and streak.
+pub fn standing(
+    workspace: &Entity<Workspace>,
+    cx: &mut VisualTestContext,
+) -> Option<(String, Option<String>)> {
+    let card = card(workspace, cx)?;
+    Some((card.standing?.solved(), card.streak))
+}
+
+/// Whether the active tab's card has a glowing segment.
+fn glows(workspace: &Entity<Workspace>, cx: &mut VisualTestContext) -> bool {
+    cx.update(|_, cx| {
+        let tab = workspace.read(cx).active_tab().read(cx);
+        tab.glow().is_some()
+    })
+}
+
+#[gpui_kit::test]
+fn a_first_solve_shows_the_track_the_streak_and_a_glow(cx: &mut TestAppContext) {
+    let (workspace, cx) = open(cx).expect("the sample database opens");
+    check_first_spin(&workspace, cx, "SELECT title FROM albums");
+    assert_eq!(standing(&workspace, cx), None);
+    assert!(!glows(&workspace, cx));
+    check_first_spin(&workspace, cx, "SELECT title, year FROM albums");
+    let first = ("1 of 5 solved".to_owned(), Some("1-day streak".to_owned()));
+    assert_eq!(standing(&workspace, cx), Some(first));
+    assert!(glows(&workspace, cx));
+    assert!(drawn(cx, results::check::SEGMENTS));
+}
+
+#[gpui_kit::test]
+fn solving_again_neither_glows_nor_tells_the_streak(cx: &mut TestAppContext) {
+    let (workspace, cx) = open(cx).expect("the sample database opens");
+    check_first_spin(&workspace, cx, "SELECT title, year FROM albums");
+    check_first_spin(&workspace, cx, "SELECT title, year FROM albums");
+    let again = ("1 of 5 solved".to_owned(), None);
+    assert_eq!(standing(&workspace, cx), Some(again));
+    assert!(!glows(&workspace, cx));
+}
+
+#[gpui_kit::test]
+fn a_second_challenge_solved_today_leaves_the_streak_unsaid(cx: &mut TestAppContext) {
+    let (workspace, cx) = open(cx).expect("the sample database opens");
+    check_first_spin(&workspace, cx, "SELECT title, year FROM albums");
+    let next = ChallengeId::new("vinyl-vault", "crate-digging");
+    open_challenge(&workspace, cx, &next);
+    write(
+        &workspace,
+        cx,
+        "SELECT title, year FROM albums WHERE year < 1975",
+    );
+    cx.simulate_keystrokes("cmd-shift-enter");
+    assert!(settle(cx, |_, cx| {
+        let tab = workspace.read(cx).active_tab().read(cx);
+        matches!(tab.check_state(), CheckState::Done(_))
+    }));
+    let second = ("2 of 5 solved".to_owned(), None);
+    assert_eq!(standing(&workspace, cx), Some(second));
+    assert!(glows(&workspace, cx));
 }

@@ -171,6 +171,21 @@ fn there_must_be_exactly_three_hints() {
 }
 
 #[test]
+fn no_hint_may_be_empty() {
+    for bad in ["[\"\", \"b\", \"c\"]", "[\"a\", \"b\", \" \\n\"]"] {
+        assert_eq!(
+            field_error("hints", bad),
+            Ok(ContentError::Field {
+                file: "test-pressings/challenges.toml".to_owned(),
+                challenge: "ok".to_owned(),
+                field: "hints",
+                problem: "must not hold an empty hint",
+            })
+        );
+    }
+}
+
+#[test]
 fn verify_is_refused_until_mutation_challenges_exist() {
     let error = field_error("verify", "\"SELECT 1\"").unwrap();
     assert!(matches!(

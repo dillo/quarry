@@ -5,6 +5,7 @@ use quarry_challenges::{
 use quarry_engine::error::EngineError;
 
 use super::{Card, CheckState, Footer, Line, Mark, Solve, Tone, card};
+use crate::model::standing::{Segment, Standing};
 
 fn outcome(rule: &'static str, status: RuleStatus) -> RuleOutcome {
     RuleOutcome { rule, status }
@@ -15,6 +16,19 @@ fn solve(next: Option<&str>) -> Solve {
         title: "First spin".to_owned(),
         attempt: 3,
         next: next.map(str::to_owned),
+        standing: standing(),
+        streak: None,
+    }
+}
+
+/// One challenge, solved.
+fn standing() -> Standing {
+    Standing {
+        segments: vec![Segment {
+            mark: quarry_store::progress::Mark::Clean,
+            tooltip: "First spin: solved".to_owned(),
+        }],
+        current: 0,
     }
 }
 
@@ -57,6 +71,8 @@ fn a_solve_names_the_challenge_the_attempt_and_whats_next() {
             headline: "First spin: solved".to_owned(),
             subline: Some("Attempt 3".to_owned()),
             lines: Vec::new(),
+            standing: Some(standing()),
+            streak: None,
             footer: Some(Footer::Next("Crate digging".to_owned())),
         }
     );
@@ -264,4 +280,38 @@ fn a_failed_copy_gives_the_engine_error() {
     );
     assert_eq!(copy.subline.as_deref(), Some("Query cancelled."));
     assert!(copy.lines.is_empty());
+}
+
+#[test]
+fn only_a_solve_shows_the_standing() {
+    assert_eq!(graded(Vec::new()).standing, Some(standing()));
+    let wrong = graded(vec![outcome(
+        "columns",
+        RuleStatus::Failed(CheckFailure::Order { row: 0 }),
+    )]);
+    assert_eq!((wrong.standing, wrong.streak), (None, None));
+    assert_eq!(errored(CheckError::TimedOut).standing, None);
+}
+
+#[test]
+fn the_streak_shows_when_the_solve_extended_it() {
+    let solve = Solve {
+        streak: Some(4),
+        ..solve(None)
+    };
+    let solved = card(&Ok(Verdict::of(Grading::new(Vec::new()))), &solve);
+    assert_eq!(solved.streak.as_deref(), Some("4-day streak"));
+}
+
+#[test]
+fn the_footer_says_how_many_are_solved_and_whats_next() {
+    let next = Footer::Next("Crate digging".to_owned());
+    assert_eq!(
+        next.text(&standing()),
+        "1 of 1 solved. Next up: Crate digging"
+    );
+    assert_eq!(
+        Footer::Last.text(&standing()),
+        "1 of 1 solved. Last challenge"
+    );
 }
