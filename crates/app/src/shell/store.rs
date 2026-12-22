@@ -5,9 +5,14 @@ use std::{
     sync::Arc,
 };
 
-use quarry_store::{drafts::Forgetful, sqlite::SqliteStore};
+use quarry_store::{
+    clock::LocalClock,
+    drafts::{DraftStore, Forgetful},
+    progress::ProgressStore,
+    sqlite::SqliteStore,
+};
 
-use crate::views::workspace::SavedTabs;
+use crate::views::workspace::{Saved, SavedProgress, SavedTabs};
 
 /// The store's folder under the home folder.
 pub const FOLDER: &str = "Library/Application Support/Quarry";
@@ -21,24 +26,36 @@ pub fn default_path() -> Option<PathBuf> {
     std::env::var_os("HOME").map(|home| PathBuf::from(home).join(FOLDER).join(FILE))
 }
 
-/// Opens the store at `path`. When it can't be opened, drafts live only
-/// as long as Quarry runs, and the reason says why.
-pub fn saved_tabs(path: Option<&Path>) -> SavedTabs {
+/// Opens the store at `path`. When it can't be opened, drafts and progress
+/// live only as long as Quarry runs, and the reason says why.
+pub fn saved(path: Option<&Path>) -> Saved {
     let Some(path) = path else {
-        return forgetful("There is no home folder to save drafts in.".to_owned());
+        return saved_in(
+            Arc::new(Forgetful),
+            Some("There is no home folder to save drafts in.".to_owned()),
+        );
     };
     match SqliteStore::open(path) {
-        Ok(store) => SavedTabs {
-            store: Arc::new(store),
-            problem: None,
-        },
-        Err(error) => forgetful(error.to_string()),
+        Ok(store) => saved_in(Arc::new(store), None),
+        Err(error) => saved_in(Arc::new(Forgetful), Some(error.to_string())),
     }
 }
 
-fn forgetful(problem: String) -> SavedTabs {
-    SavedTabs {
-        store: Arc::new(Forgetful),
-        problem: Some(problem),
+/// Everything kept in `store`, which keeps nothing when there is a
+/// `problem`.
+fn saved_in<S: DraftStore + ProgressStore + 'static>(
+    store: Arc<S>,
+    problem: Option<String>,
+) -> Saved {
+    Saved {
+        tabs: SavedTabs {
+            store: store.clone(),
+            problem: problem.clone(),
+        },
+        progress: SavedProgress {
+            store,
+            clock: Arc::new(LocalClock),
+            problem,
+        },
     }
 }

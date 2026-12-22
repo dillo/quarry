@@ -3,13 +3,14 @@
 
 use std::sync::Arc;
 
-use gpui_kit::{AppContext, Context};
+use gpui_kit::{AppContext, Context, Window};
 use quarry_challenges::{
     check,
     run::{LIMITS, Runner, Stop},
     sandbox::Template,
     track::Challenge,
 };
+use quarry_ui_kit::Pulse;
 
 use super::{QueryTab, QueryTabEvent};
 use crate::{
@@ -56,16 +57,34 @@ impl QueryTab {
         Runner::stoppable(LIMITS, self.check_stop.clone())
     }
 
+    /// Stops a running check, forgets the latest one, and replaces the
+    /// editor's text with `skeleton` in one undo step.
+    pub fn start_over(&mut self, skeleton: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.check_stop.stop();
+        self.checking = None;
+        self.check = CheckState::Idle;
+        self.editor.update(cx, |editor, cx| {
+            editor.replace_all(skeleton.to_owned(), window, cx);
+        });
+        cx.notify();
+    }
+
     /// Tells the feedback card about the challenge the latest check was
-    /// for.
-    pub fn set_solve(&mut self, solve: Solve, cx: &mut Context<Self>) {
+    /// for, and lights its segment while `glow` lasts.
+    pub fn set_solve(&mut self, solve: Solve, glow: Option<Pulse>, cx: &mut Context<Self>) {
         self.solve = solve;
+        self.glow = glow;
         cx.notify();
     }
 
     /// What the feedback card knows of the challenge.
     pub fn solve(&self) -> &Solve {
         &self.solve
+    }
+
+    /// What lights the card's current segment, after a first solve.
+    pub fn glow(&self) -> Option<Pulse> {
+        self.glow
     }
 
     /// Stay here: hides the solved card's buttons until the next check.

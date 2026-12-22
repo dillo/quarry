@@ -124,6 +124,7 @@ impl Workspace {
 
     /// Saves synchronously, for when the window closes or Quarry quits.
     pub(super) fn save_before_quit(&self, cx: &App) {
+        self.challenges.keeper.flush();
         let (generation, drafts) = self.numbered_snapshot(cx);
         let _ = save_in_order(&*self.store, &self.saves, generation, &drafts);
     }

@@ -8,7 +8,9 @@
 use quarry_ui_kit::{
     Palette, Role,
     color::{contrast, flatten, to_hex},
-    components::{badge::Tone, button::accent_hover_stops, kbd::ON_ACCENT_CHIP_WASH},
+    components::{
+        badge::Tone, button::accent_hover_stops, kbd::ON_ACCENT_CHIP_WASH, segments::SegmentMark,
+    },
 };
 
 const BODY: [Role; 10] = [
@@ -151,5 +153,24 @@ fn the_focus_ring_stands_out_on_every_surface() {
             failures(&palette, &[Role::FocusRing], 3.0),
             Vec::<String>::new()
         );
+    }
+}
+
+#[test]
+fn every_progress_mark_stands_out_on_every_surface() {
+    let marks = [
+        SegmentMark::Clean,
+        SegmentMark::Hinted,
+        SegmentMark::Revealed,
+    ];
+    let roles: Vec<Role> = marks
+        .map(SegmentMark::style)
+        .into_iter()
+        .flat_map(|style| [style.fill, style.outline, style.dot])
+        .flatten()
+        .collect();
+    assert_eq!(roles.len(), 4);
+    for palette in [Palette::aurora(), Palette::dawn()] {
+        assert_eq!(failures(&palette, &roles, 3.0), Vec::<String>::new());
     }
 }

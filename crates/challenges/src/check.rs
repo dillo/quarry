@@ -11,40 +11,32 @@ use crate::{
     track::Challenge,
 };
 
-/// What a check decided, with where every rule stands.
+/// What a check decided, with where every rule stands. Its grading alone
+/// says whether the answer is right, so the two can't disagree.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Verdict {
-    /// The answer matches the solution.
-    Solved(Grading),
-    /// The answer is wrong; the grading says how.
-    Wrong(Grading),
+pub struct Verdict {
+    grading: Grading,
 }
 
 impl Verdict {
     /// The verdict `grading` gives: wrong when a rule failed.
     pub fn of(grading: Grading) -> Self {
-        if grading.failure().is_some() {
-            Self::Wrong(grading)
-        } else {
-            Self::Solved(grading)
-        }
+        Self { grading }
     }
 
     /// Every rule's outcome.
     pub fn grading(&self) -> &Grading {
-        match self {
-            Self::Solved(grading) | Self::Wrong(grading) => grading,
-        }
+        &self.grading
     }
 
     /// What was wrong, for a wrong answer.
     pub fn failure(&self) -> Option<&CheckFailure> {
-        self.grading().failure()
+        self.grading.failure()
     }
 
     /// Whether the answer is right.
     pub fn is_solved(&self) -> bool {
-        matches!(self, Self::Solved(_))
+        self.failure().is_none()
     }
 }
 

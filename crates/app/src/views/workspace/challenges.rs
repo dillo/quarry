@@ -8,17 +8,24 @@ use gpui_kit::{AppContext, Context, Window};
 use quarry_challenges::{
     catalog::{ChallengeId, Neighbours},
     check::{self, CheckError, Verdict},
+    hints::HintPolicyRegistry,
     track::Challenge,
 };
 use quarry_engine::session::Session;
 use quarry_store::drafts::Draft;
 use quarry_ui_kit::{Pulse, tokens::motion};
 
-use super::Workspace;
+use super::{
+    Workspace,
+    progress::{ProgressKeeper, SavedProgress},
+};
 use crate::{
     model::{
-        attempts::Attempts,
-        brief::{self, Brief, Expected},
+        brief::{self, Brief, Expected, Help},
+        hints,
+        progress::Progress,
+        standing::{self, Standing},
+        streak,
         tabs::TabId,
         verdict::Solve,
     },
@@ -30,12 +37,15 @@ use crate::{
 /// What ⌘⇧↵ says in a tab that isn't a challenge tab.
 pub const NOT_A_CHALLENGE: &str = "Check answer works in challenge tabs";
 
-/// The tracks, the sandbox of every open challenge tab, and this
-/// session's attempts.
+/// The tracks, the sandbox of every open challenge tab, and the
+/// progress made.
 pub(super) struct Challenges {
     tracks: Tracks,
     sandboxes: BTreeMap<TabId, Sandbox>,
-    attempts: Attempts,
+    pub(super) progress: Progress,
+    pub(super) keeper: ProgressKeeper,
+    pub(super) policies: HintPolicyRegistry,
+    pub(super) policy: &'static str,
 }
 
 impl Challenges {
@@ -47,12 +57,16 @@ impl Challenges {
         Some(challenge.title.clone())
     }
 
-    /// `tracks`, with no challenge tab open.
-    pub(super) fn new(tracks: Tracks) -> Self {
+    /// `tracks` with the progress in `saved`, and no challenge tab open.
+    pub(super) fn new(tracks: Tracks, saved: SavedProgress) -> Self {
+        let (keeper, progress) = ProgressKeeper::open(saved);
         Self {
             tracks,
             sandboxes: BTreeMap::new(),
-            attempts: Attempts::default(),
+            policies: HintPolicyRegistry::standard(),
+            policy: hints::policy_id(progress.hint_policy),
+            progress: Progress::new(progress),
+            keeper,
         }
     }
 }
@@ -165,7 +179,7 @@ impl Workspace {
     }
 
     /// The active challenge's track slug and challenge.
-    fn active_challenge_details(&self) -> Option<(String, Challenge)> {
+    pub(super) fn active_challenge_details(&self) -> Option<(String, Challenge)> {
         self.details(self.active_challenge()?)
     }
 
@@ -224,13 +238,16 @@ impl Workspace {
         let Some(id) = self.challenge(tab).cloned() else {
             return;
         };
-        self.challenges.attempts.record(&id, outcome);
+        let change = self.challenges.progress.record(&id, outcome);
+        let first_solve = change.as_ref().is_some_and(|change| change.first_solve);
+        let today = change.and_then(|change| self.keep(change, cx));
         if outcome.as_ref().is_ok_and(Verdict::is_solved) {
             self.start_pulse(cx);
         }
-        let solve = self.solve(&id);
+        let solve = self.solve(&id, today);
+        let glow = self.pulse.filter(|_| first_solve);
         if let Some(view) = self.views.get(&tab) {
-            view.update(cx, |tab, cx| tab.set_solve(solve, cx));
+            view.update(cx, |tab, cx| tab.set_solve(solve, glow, cx));
         }
         cx.notify();
     }
@@ -247,20 +264,37 @@ impl Workspace {
         self.pulse
     }
 
-    /// What the card needs to know about challenge `id`.
-    fn solve(&self, id: &ChallengeId) -> Solve {
+    /// What the card needs to know about challenge `id`; `today` is a day
+    /// its check was the first to count towards the streak.
+    fn solve(&self, id: &ChallengeId, today: Option<i64>) -> Solve {
         let tracks = &self.challenges.tracks;
+        let progress = &self.challenges.progress;
         let title = |id: &ChallengeId| tracks.challenge(id).map(|(_, c)| c.title.clone());
         Solve {
             title: title(id).unwrap_or_default(),
-            attempt: self.challenges.attempts.of(id).checks,
+            attempt: progress.of(id).checks,
             next: tracks
                 .catalog()
                 .neighbours(id)
                 .next
                 .as_ref()
                 .and_then(title),
+            standing: self.standing(id).unwrap_or_default(),
+            streak: today.map(|today| streak::streak(progress.days(), today)),
         }
+    }
+
+    /// How challenge `id`'s track stands.
+    fn standing(&self, id: &ChallengeId) -> Option<Standing> {
+        let tracks = &self.challenges.tracks;
+        let (track, _) = tracks.challenge(id)?;
+        let position = tracks.catalog().position(id)?;
+        let marks = self.challenges.progress.marks(track);
+        Some(standing::standing(
+            track,
+            &marks,
+            position.index.saturating_sub(1),
+        ))
     }
 
     /// The active challenge's brief, if the active tab is a challenge tab.
@@ -270,8 +304,13 @@ impl Workspace {
         let (track, challenge) = tracks.challenge(id)?;
         let position = tracks.catalog().position(id)?;
         let expected = tracks.expected(id);
-        let tally = self.challenges.attempts.of(id);
-        Some(brief::brief(track, challenge, position, &expected, tally))
+        let row = self.challenges.progress.of(id);
+        let help = Help {
+            policy: self.hint_policy(),
+            row: &row,
+            marks: &self.challenges.progress.marks(track),
+        };
+        Some(brief::brief(track, challenge, position, &expected, &help))
     }
 
     /// The challenges before and after the active one; none outside a
@@ -314,9 +353,9 @@ impl Workspace {
         self.open_next_challenge(window, cx);
     }
 
-    /// This session's attempts.
-    pub fn attempts(&self) -> &Attempts {
-        &self.challenges.attempts
+    /// How far each challenge has been taken.
+    pub fn progress(&self) -> &Progress {
+        &self.challenges.progress
     }
 
     /// The open tab playing challenge `id`.

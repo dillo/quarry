@@ -46,6 +46,13 @@ impl Workspace {
         cx.notify();
     }
 
+    /// Clears the note in the status bar, if it shows one.
+    pub(super) fn clear_note(&mut self, cx: &mut Context<Self>) {
+        self.note = None;
+        self.note_timer = None;
+        cx.notify();
+    }
+
     /// The note the status bar shows after a copy, while it shows one.
     pub fn note(&self) -> Option<&str> {
         self.note.as_deref()

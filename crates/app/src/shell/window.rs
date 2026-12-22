@@ -10,7 +10,7 @@ use quarry_ui_kit::{Aurora, tokens::chrome};
 use crate::{
     sample,
     tracks::Tracks,
-    views::workspace::{Databases, SavedTabs, Workspace},
+    views::workspace::{Databases, Saved, Workspace},
 };
 
 /// The main window's initial size.
@@ -37,13 +37,13 @@ pub fn options(cx: &App) -> WindowOptions {
     }
 }
 
-/// Opens a workspace on a fresh sample database with the tabs in `saved`,
+/// Opens a workspace on a fresh sample database with what `saved` holds,
 /// and focuses its editor. The window follows the system's light and dark
 /// appearance.
 ///
 /// # Errors
 /// Returns the engine's error when the sample database cannot be opened.
-pub fn open_main(saved: SavedTabs, cx: &mut App) -> Result<(), EngineError> {
+pub fn open_main(saved: Saved, cx: &mut App) -> Result<(), EngineError> {
     let databases = Databases {
         session: sample::open()?,
         name: sample::NAME.to_owned(),

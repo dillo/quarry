@@ -20,10 +20,19 @@ const STEPS: &[&str] = &[
     );",
     "ALTER TABLE drafts ADD COLUMN challenge TEXT;
     ALTER TABLE closed_tabs ADD COLUMN challenge TEXT;",
+    "CREATE TABLE progress (
+        challenge TEXT PRIMARY KEY,
+        checks INTEGER NOT NULL,
+        wrong INTEGER NOT NULL,
+        hints INTEGER NOT NULL,
+        revealed INTEGER NOT NULL,
+        mark INTEGER NOT NULL
+    );
+    CREATE TABLE solve_days (day INTEGER PRIMARY KEY);",
 ];
 
 /// The schema version this build writes.
-pub const VERSION: i64 = 3;
+pub const VERSION: i64 = 4;
 
 /// Brings the schema up to [`VERSION`] in one transaction.
 ///

@@ -13,6 +13,7 @@ use quarry_ui_kit::{
         badge::{Badge, Tone},
         button::{Button, ButtonVariant},
         segmented::SegmentedControl,
+        segments::{Segment, SegmentMark, Segments},
         sidebar_item::SidebarItem,
         status_bar::StatusBar,
         surface::{glass_panel, sidebar_surface, window_background},
@@ -104,7 +105,8 @@ fn workspace(cx: &App) -> impl IntoElement {
                 .gap(px(space::MD))
                 .child(code_sample(cx))
                 .child(actions())
-                .child(badges()),
+                .child(badges())
+                .child(segments()),
         )
 }
 
@@ -152,6 +154,22 @@ fn badges() -> impl IntoElement {
         .child(Badge::new("Hint 1 of 3", Tone::Warning))
         .child(Badge::new("Error", Tone::Danger))
         .child(Badge::new("4 rows", Tone::Neutral))
+}
+
+fn segments() -> impl IntoElement {
+    let marks = [
+        SegmentMark::Clean,
+        SegmentMark::Hinted,
+        SegmentMark::Revealed,
+        SegmentMark::Unsolved,
+    ];
+    let row = marks.map(|mark| Segment {
+        mark,
+        tooltip: format!("{mark:?}"),
+    });
+    div()
+        .w(px(240.))
+        .child(Segments::new("segments", row.to_vec()).current(1).glow(0.8))
 }
 
 fn status_bar() -> impl IntoElement {

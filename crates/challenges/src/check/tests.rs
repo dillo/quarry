@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use quarry_engine::error::EngineError;
 
-use super::{CheckError, Expectation, Verdict, check, check_with, expect};
+use super::{CheckError, Expectation, check, check_with, expect};
 use crate::{
     rules::CheckFailure,
     run::{LIMITS, Limits, RunError, Runner, Stop},
@@ -36,9 +36,8 @@ fn a_matching_answer_is_solved() {
     let challenge = challenge("SELECT title FROM albums WHERE year < 1965", false);
     let answer = "select TITLE from albums where year = 1959";
     let verdict = check(&template().unwrap(), &challenge, answer).unwrap();
-    assert!(verdict.is_solved());
     assert_eq!(verdict.failure(), None);
-    assert!(matches!(verdict, Verdict::Solved(_)));
+    assert!(verdict.is_solved());
 }
 
 #[test]
@@ -47,7 +46,6 @@ fn a_wrong_answer_reports_the_first_failure() {
     let answer = "SELECT title FROM albums ORDER BY year";
     let wrong = check(&template().unwrap(), &ordered, answer).unwrap();
     assert!(!wrong.is_solved());
-    assert!(matches!(wrong, Verdict::Wrong(_)));
     assert_eq!(wrong.failure(), Some(&CheckFailure::Order { row: 0 }));
     assert_eq!(wrong.grading().outcomes().len(), 4);
     let unordered = challenge("SELECT title FROM albums ORDER BY year DESC", false);

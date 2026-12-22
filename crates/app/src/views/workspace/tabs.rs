@@ -48,13 +48,16 @@ impl Workspace {
     }
 
     /// Closes the active tab and remembers it for reopening, even when it
-    /// is the only one and a fresh tab takes its place.
+    /// is the only one and a fresh tab takes its place. Its check stops.
     pub(super) fn close_tab(&mut self, _: &CloseTab, window: &mut Window, cx: &mut Context<Self>) {
         let closing = self.tabs.active_id();
         self.remember(closing, cx);
         let opened = self.tabs.close(closing);
         self.drop_sandbox(closing);
         let closed = self.views.remove(&closing);
+        if let Some(tab) = &closed {
+            tab.read(cx).check_stop().stop();
+        }
         // A run that is cut off never emits `RunEnded`, so read the schema for it.
         if closed.is_some_and(|tab| tab.read(cx).output(cx).is_running()) {
             self.read_schema(cx);

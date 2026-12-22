@@ -1,12 +1,14 @@
 //! The Check view: the feedback card for the latest check. A wrong answer
 //! lists where every rule stands; a solve offers the next challenge.
 
+use std::time::Instant;
+
 use gpui_kit::{
     AnyElement, ClickEvent, Context, FontWeight, InteractiveElement, IntoElement, ParentElement,
     StatefulInteractiveElement, Styled, TestSupportExt, Window, div, px,
 };
 use quarry_ui_kit::{
-    Aurora, Role,
+    Aurora, Pulse, Role,
     components::button::{Button, ButtonVariant},
     palette::Colors,
     tokens::{space, text},
@@ -14,14 +16,22 @@ use quarry_ui_kit::{
 
 use super::{CHECK, ResultView};
 use crate::{
-    model::verdict::{self, Card, CheckState, Footer, Line, Mark, Tone},
-    views::query_tab::QueryTab,
+    model::{
+        standing::Standing,
+        verdict::{self, Card, CheckState, Footer, Line, Mark, Tone},
+    },
+    views::{query_tab::QueryTab, segments::segments},
 };
 
 /// The id of the card's Next challenge button.
 pub const NEXT_CHALLENGE: &str = "card-next";
+/// The id of the card's segments.
+pub const SEGMENTS: &str = "card-segments";
 /// The id of the card's Stay here button.
 pub const STAY_HERE: &str = "card-stay";
+
+/// The width of the card's segments.
+const SEGMENTS_WIDTH: f32 = 320.0;
 
 /// The feedback card for the latest Check answer.
 pub struct CheckView;
@@ -51,7 +61,7 @@ impl ResultView for CheckView {
             CheckState::Checking => note("Checking…", &colors),
             CheckState::Done(outcome) => {
                 let card = verdict::card(outcome, tab.solve());
-                card_element(&card, tab.stayed(), cx)
+                card_element(&card, tab, cx)
             }
         };
         root.child(body).test_support().into_any_element()
@@ -67,7 +77,7 @@ fn note(message: &'static str, colors: &Colors) -> AnyElement {
 }
 
 /// The card: its header, its checklist and, after a solve, what's next.
-fn card_element(card: &Card, stayed: bool, cx: &Context<QueryTab>) -> AnyElement {
+fn card_element(card: &Card, tab: &QueryTab, cx: &Context<QueryTab>) -> AnyElement {
     let colors = Aurora::colors(cx);
     div()
         .flex()
@@ -76,10 +86,30 @@ fn card_element(card: &Card, stayed: bool, cx: &Context<QueryTab>) -> AnyElement
         .child(header(card, &colors))
         .children((!card.lines.is_empty()).then(|| checklist(&card.lines, &colors)))
         .children(
+            card.standing
+                .as_ref()
+                .map(|standing| progress(standing, tab.glow())),
+        )
+        .children(
+            card.streak
+                .clone()
+                .map(|streak| div().text_color(colors.get(Role::Text)).child(streak)),
+        )
+        .children(
             card.footer
                 .as_ref()
-                .map(|footer| next_up(footer, stayed, cx)),
+                .zip(card.standing.as_ref())
+                .map(|(footer, standing)| next_up(footer, standing, tab.stayed(), cx)),
         )
+        .into_any_element()
+}
+
+/// The track's segments, the challenge's own lit while `glow` lasts.
+fn progress(standing: &Standing, glow: Option<Pulse>) -> AnyElement {
+    let light = glow.map_or(0.0, |pulse| pulse.opacity(Instant::now()));
+    div()
+        .max_w(px(SEGMENTS_WIDTH))
+        .child(segments(SEGMENTS, standing).glow(light))
         .into_any_element()
 }
 
@@ -145,16 +175,17 @@ fn checklist(lines: &[Line], colors: &Colors) -> AnyElement {
         .into_any_element()
 }
 
-/// "Next up: …" with Next challenge and Stay here, or "Last challenge".
-fn next_up(footer: &Footer, stayed: bool, cx: &Context<QueryTab>) -> AnyElement {
+/// "3 of 5 solved. Next up: …" with Next challenge and Stay here, or
+/// "3 of 5 solved. Last challenge".
+fn next_up(
+    footer: &Footer,
+    standing: &Standing,
+    stayed: bool,
+    cx: &Context<QueryTab>,
+) -> AnyElement {
     let colors = Aurora::colors(cx);
-    let Footer::Next(title) = footer else {
-        return div()
-            .text_color(colors.get(Role::TextSecondary))
-            .child("Last challenge")
-            .into_any_element();
-    };
-    let buttons = (!stayed).then(|| {
+    let offers_next = matches!(footer, Footer::Next(_));
+    let buttons = (offers_next && !stayed).then(|| {
         div()
             .flex()
             .gap(px(space::SM))
@@ -176,7 +207,7 @@ fn next_up(footer: &Footer, stayed: bool, cx: &Context<QueryTab>) -> AnyElement 
         .child(
             div()
                 .text_color(colors.get(Role::TextSecondary))
-                .child(format!("Next up: {title}")),
+                .child(footer.text(standing)),
         )
         .children(buttons)
         .into_any_element()

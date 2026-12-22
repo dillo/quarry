@@ -6,10 +6,17 @@
 use quarry_challenges::{
     catalog::Position,
     check::{CheckError, Expectation},
+    hints::HintPolicy,
     track::{Challenge, Track},
 };
+use quarry_store::progress::{Mark, ProgressRow};
 
-use super::{attempts::Tally, format};
+use super::{
+    format,
+    hints::{self, Hints},
+    progress,
+    standing::{self, Standing},
+};
 
 /// What a right answer looks like, as far as it is known.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -34,6 +41,8 @@ impl From<Result<Expectation, CheckError>> for Expected {
 pub struct Brief {
     /// "Vinyl Vault · Challenge 2 of 5".
     pub place: String,
+    /// How its track stands.
+    pub standing: Standing,
     /// The challenge's title.
     pub title: String,
     /// Its story.
@@ -44,8 +53,23 @@ pub struct Brief {
     pub order: &'static str,
     /// The concepts it practises.
     pub concepts: Vec<String>,
+    /// The hints section, unless hints are off.
+    pub hints: Option<Hints>,
+    /// Whether it can start over clean.
+    pub start_over: bool,
     /// "Attempts: 2".
     pub attempts: String,
+}
+
+/// What decides the help and the progress a challenge shows.
+#[derive(Clone, Copy)]
+pub struct Help<'a> {
+    /// What unlocks hints.
+    pub policy: &'a dyn HintPolicy,
+    /// The challenge's progress.
+    pub row: &'a ProgressRow,
+    /// How each of its track's challenges was solved.
+    pub marks: &'a [Mark],
 }
 
 /// The brief for `challenge`, challenge `position` of `track`.
@@ -54,13 +78,15 @@ pub fn brief(
     challenge: &Challenge,
     position: Position,
     expected: &Expected,
-    tally: Tally,
+    help: &Help<'_>,
 ) -> Brief {
+    let Help { policy, row, marks } = *help;
     Brief {
         place: format!(
             "{} · Challenge {} of {}",
             track.title, position.index, position.of
         ),
+        standing: standing::standing(track, marks, position.index.saturating_sub(1)),
         title: challenge.title.clone(),
         prompt: challenge.prompt.clone(),
         expected: expected_lines(expected),
@@ -70,7 +96,9 @@ pub fn brief(
             "Any order"
         },
         concepts: challenge.concepts.clone(),
-        attempts: format!("Attempts: {}", tally.checks),
+        hints: hints::hints(policy, challenge, row),
+        start_over: progress::can_start_over(row.mark),
+        attempts: format!("Attempts: {}", row.checks),
     }
 }
 

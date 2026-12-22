@@ -23,6 +23,7 @@ use quarry_challenges::{
     run::Stop,
 };
 use quarry_engine::session::{RunEvent, RunHandle};
+use quarry_ui_kit::Pulse;
 
 use super::{
     editor,
@@ -74,6 +75,7 @@ pub struct QueryTab {
     checking: Option<Task<()>>,
     check_stop: Stop,
     solve: Solve,
+    glow: Option<Pulse>,
     stayed: bool,
     _edits: Subscription,
 }
@@ -107,6 +109,7 @@ impl QueryTab {
             checking: None,
             check_stop: Stop::default(),
             solve: Solve::default(),
+            glow: None,
             stayed: false,
             _edits: edits,
         }

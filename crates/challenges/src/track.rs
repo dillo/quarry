@@ -145,6 +145,8 @@ fn check(file: &str, entry: &Entry) -> Result<(), ContentError> {
         Some(("solution", "must not be empty"))
     } else if entry.hints.len() != HINT_COUNT {
         Some(("hints", "must hold exactly 3 hints"))
+    } else if entry.hints.iter().any(|hint| hint.trim().is_empty()) {
+        Some(("hints", "must not hold an empty hint"))
     } else if entry.verify.is_some() {
         Some((
             "verify",

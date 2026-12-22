@@ -15,9 +15,16 @@ use quarry_ui_kit::{
     tokens::{space, text},
 };
 
-use super::{BRIEF, InspectorView};
-use crate::{model::brief::Brief, views::workspace::Workspace};
+use super::{BRIEF, InspectorView, hints};
+use crate::{
+    model::brief::Brief,
+    views::{segments::segments, workspace::Workspace},
+};
 
+/// The id of the track's segments.
+pub const SEGMENTS: &str = "brief-segments";
+/// The id of the Start over clean button.
+pub const START_OVER: &str = "brief-start-over";
 /// The id of the brief's title.
 pub const TITLE: &str = "brief-title";
 /// The id of the brief's Prev button.
@@ -38,11 +45,9 @@ impl InspectorView for BriefView {
     }
 
     fn render(&self, workspace: &Workspace, cx: &Context<Workspace>) -> AnyElement {
-        let colors = Aurora::colors(cx);
         let root = div()
             .id(BRIEF)
             .size_full()
-            .overflow_y_scroll()
             .flex()
             .flex_col()
             .gap(px(space::MD))
@@ -50,13 +55,41 @@ impl InspectorView for BriefView {
         let Some(brief) = workspace.active_brief() else {
             return root.test_support().into_any_element();
         };
-        root.child(story(&brief, &colors))
-            .child(expected(&brief, &colors))
-            .child(concepts(&brief))
+        root.child(body(&brief, cx))
             .child(footer(&brief, workspace, cx))
             .test_support()
             .into_any_element()
     }
+}
+
+/// Everything above the footer, which scrolls when it doesn't fit.
+fn body(brief: &Brief, cx: &Context<Workspace>) -> AnyElement {
+    let colors = Aurora::colors(cx);
+    div()
+        .id("brief-body")
+        .flex_1()
+        .min_h_0()
+        .overflow_y_scroll()
+        .flex()
+        .flex_col()
+        .gap(px(space::MD))
+        .child(story(brief, &colors))
+        .child(expected(brief, &colors))
+        .child(concepts(brief))
+        .children(brief.hints.as_ref().map(|hints| hints::section(hints, cx)))
+        .children(brief.start_over.then(|| start_over(cx)))
+        .into_any_element()
+}
+
+/// The Start over clean button.
+fn start_over(cx: &Context<Workspace>) -> AnyElement {
+    div()
+        .flex()
+        .child(
+            Button::new(START_OVER, "Start over clean")
+                .on_click(cx.listener(Workspace::click_start_over)),
+        )
+        .into_any_element()
 }
 
 /// The place, the title and the prompt.
@@ -66,6 +99,7 @@ fn story(brief: &Brief, colors: &Colors) -> AnyElement {
         .flex_col()
         .gap(px(space::XS))
         .child(caption(brief.place.clone(), colors))
+        .child(segments(SEGMENTS, &brief.standing))
         .child(
             div()
                 .id(TITLE)
@@ -125,7 +159,6 @@ fn footer(brief: &Brief, workspace: &Workspace, cx: &Context<Workspace>) -> AnyE
         workspace.open_next_challenge(window, cx);
     });
     div()
-        .mt_auto()
         .flex()
         .items_center()
         .justify_between()
@@ -174,7 +207,7 @@ fn step(
 }
 
 /// A small upper-case section label.
-fn caption(label: String, colors: &Colors) -> AnyElement {
+pub(super) fn caption(label: String, colors: &Colors) -> AnyElement {
     div()
         .text_size(px(text::CAPTION))
         .text_color(colors.get(Role::TextMuted))

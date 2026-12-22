@@ -2,14 +2,18 @@
 //!
 //! This module owns the workspace's state and its window commands;
 //! [`tabs`] opens, closes and switches tabs, [`challenges`] gives
-//! challenge tabs their sandboxes, [`drafts`] saves them, [`runs`] submits
-//! runs and reads the schema, and [`layout`] draws it.
+//! challenge tabs their sandboxes, [`drafts`] saves them, [`progress`] saves
+//! progress, [`runs`] submits runs and reads the schema, and [`layout`]
+//! draws it.
 
 mod challenges;
 mod copy;
 mod drafts;
+mod hints;
 mod layout;
 mod palette;
+mod progress;
+mod reveal;
 mod runs;
 mod tab_strip;
 mod tabs;
@@ -34,6 +38,9 @@ pub use self::{
     challenges::NOT_A_CHALLENGE,
     copy::NOTE_TIME,
     drafts::{AUTOSAVE, SavedTabs, save_in_order},
+    hints::HINTS_NEED_A_CHALLENGE,
+    progress::{Save, SaveQueue, SavedProgress},
+    reveal::{NOTHING_TO_START_OVER, REVEAL_CANCEL, REVEAL_CONFIRM},
     tab_strip::tab_element_id,
 };
 use super::{
@@ -49,7 +56,7 @@ use crate::{
         statements::RunOutput,
         tabs::{Tab, TabId, TabList},
     },
-    shell::actions::{CycleTheme, FocusEditor, FocusSidebar, ToggleInspector, ToggleSidebar},
+    shell::actions::{self, CycleTheme, FocusEditor, FocusSidebar, ToggleInspector, ToggleSidebar},
     tracks::Tracks,
 };
 
@@ -71,6 +78,14 @@ pub struct Databases {
     pub name: String,
     /// The challenge tracks.
     pub tracks: Tracks,
+}
+
+/// What a workspace was saved with: its tabs and the progress made.
+pub struct Saved {
+    /// The tabs and their drafts.
+    pub tabs: SavedTabs,
+    /// Progress through the challenges.
+    pub progress: SavedProgress,
 }
 
 /// The main window's content.
@@ -106,15 +121,15 @@ pub struct Workspace {
 }
 
 impl Workspace {
-    /// A workspace on `databases`, with the tabs saved in `saved`.
+    /// A workspace on `databases`, with the tabs and progress in `saved`.
     pub fn new(
         databases: Databases,
-        saved: SavedTabs,
+        saved: Saved,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let (store, drafts, problem) = saved.open();
-        let challenges = Challenges::new(databases.tracks);
+        let (store, drafts, problem) = saved.tabs.open();
+        let challenges = Challenges::new(databases.tracks, saved.progress);
         let mut workspace = Self {
             session: databases.session,
             database: databases.name,
@@ -142,10 +157,17 @@ impl Workspace {
             shown_palette: WeakEntity::new_invalid(),
             _quit: Self::save_on_quit(cx),
         };
-        workspace.add_views(&drafts, window, cx);
-        workspace.read_schema(cx);
-        Self::save_on_close(window.window_handle().window_id(), cx);
+        workspace.start(&drafts, window, cx);
         workspace
+    }
+
+    /// Opens the saved tabs, reads the schema, checks the hint policy's menu
+    /// item, and saves when the window closes.
+    fn start(&mut self, drafts: &Drafts, window: &mut Window, cx: &mut Context<Self>) {
+        self.add_views(drafts, window, cx);
+        self.read_schema(cx);
+        cx.set_menus(actions::menus(self.challenges.policy));
+        Self::save_on_close(window.window_handle().window_id(), cx);
     }
 
     /// Saves the tabs when the app quits, for as long as the subscription
